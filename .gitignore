@@ -4,3 +4,7 @@ node_modules/
 npm-debug.log
 .npmrc
 .commitinfo
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/

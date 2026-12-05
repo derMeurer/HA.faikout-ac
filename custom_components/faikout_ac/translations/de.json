@@ -1,0 +1,97 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Faikout-Gerät hinzufügen",
+        "description": "Das Gerät wird per HTTP ausgelesen, um ID und MQTT-Topics zu ermitteln. Die MQTT-Integration muss mit dem Broker eingerichtet sein, an den das Gerät sendet.",
+        "data": {
+          "host": "IP-Adresse oder Hostname",
+          "name": "Name (optional)"
+        }
+      },
+      "reconfigure": {
+        "title": "IP-Adresse ändern",
+        "data": {
+          "host": "IP-Adresse oder Hostname"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Gerät nicht erreichbar.",
+      "not_faikout": "Das Gerät scheint kein Faikout zu sein."
+    },
+    "abort": {
+      "already_configured": "Gerät ist bereits eingerichtet.",
+      "reconfigure_successful": "Gerät aktualisiert.",
+      "wrong_device": "Diese IP-Adresse gehört zu einem anderen Faikout."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bedarfsregelung",
+        "description": "Wertepaare werden als Wert:Wert geschrieben, getrennt durch Kommas.",
+        "data": {
+          "group": "Multi-Split-Gruppe",
+          "outdoor_sensor": "Außentemperatur-Sensor",
+          "room_sensor": "Raumtemperatur-Sensor",
+          "curve": "Heizkurve (Außen-°C:Bedarf %)",
+          "min_demand": "Minimaler Bedarf",
+          "max_demand": "Maximaler Bedarf",
+          "boost_enabled": "Boost",
+          "boost_stages": "Boost-Stufen (K unter Sollwert:+%)",
+          "taper_enabled": "Taper (Absenkung)",
+          "taper_max": "Maximale Absenkung",
+          "guard_enabled": "Guard (Überhitzungsschutz)",
+          "heatback_normal": "Heatback normal",
+          "heatback_guard": "Heatback bei aktivem Guard",
+          "delay_increase": "Verzögerung beim Erhöhen",
+          "delay_reduce": "Verzögerung beim Absenken"
+        },
+        "data_description": {
+          "group": "Innengeräte an derselben Außeneinheit. Der Bedarf jedes Geräts fällt nie unter den höchsten Mindestbedarf der Gruppe.",
+          "outdoor_sensor": "Leer lassen, um die Außentemperatur des Geräts zu verwenden.",
+          "room_sensor": "Leer lassen, um die Raumtemperatur des Geräts (env) zu verwenden.",
+          "curve": "Beispiel: -5:80, 0:75, 5:65, 10:55, 15:30",
+          "boost_stages": "Beispiel: 0.3:5, 0.6:10"
+        }
+      }
+    },
+    "error": {
+      "invalid_pairs": "Bitte Wert:Wert-Paare durch Kommas getrennt angeben.",
+      "curve_too_short": "Die Kurve braucht mindestens 2 Punkte.",
+      "min_above_max": "Minimum darf nicht über dem Maximum liegen."
+    }
+  },
+  "entity": {
+    "switch": {
+      "demand_control": {
+        "name": "Bedarfsregelung"
+      },
+      "demand_override": {
+        "name": "Bedarf manuell"
+      }
+    },
+    "number": {
+      "demand_override_value": {
+        "name": "Manueller Bedarfswert"
+      }
+    },
+    "sensor": {
+      "demand_calc": {
+        "name": "Berechneter Bedarf"
+      },
+      "demand_outdoor_temp": {
+        "name": "Verwendete Außentemperatur"
+      },
+      "demand_room_temp": {
+        "name": "Verwendete Raumtemperatur"
+      }
+    },
+    "binary_sensor": {
+      "demand_guard": {
+        "name": "Guard aktiv"
+      }
+    }
+  }
+}

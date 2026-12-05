@@ -1,0 +1,192 @@
+"""Integration tests in a real Home Assistant with mocked MQTT.
+
+Needs: pip install pytest-homeassistant-custom-component paho-mqtt
+Run from the repo root:  pytest tests
+"""
+
+import json
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_mqtt_message,
+)
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.faikout_ac.const import DOMAIN
+from custom_components.faikout_ac.discovery import DeviceInfo, TopicConfig
+
+DATA = {
+    "host": "192.0.2.10",
+    "name": "Wohnzimmer",
+    "device_id": "ABC123",
+    "app_name": "Faikout",
+    "topics": {
+        "topiccommand": "command",
+        "topicsetting": "setting",
+        "topicstate": "state",
+        "prefixapp": False,
+        "prefixhost": False,
+    },
+}
+STATUS = {"power": True, "mode": "H", "outside": 5, "env": 21.0, "autot": 21.0, "autor": 0.3}
+
+
+@pytest.fixture(autouse=True)
+def no_throttle():
+    with patch("custom_components.faikout_ac.controller.MIN_RUN_INTERVAL", 0):
+        yield
+
+
+async def _setup(hass: HomeAssistant, options=None) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id="ABC123", options=options or {})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _published(mqtt_mock) -> list[tuple[str, str]]:
+    """(topic, payload) of every MQTT publish so far."""
+    return [(c.args[0], c.args[1]) for c in mqtt_mock.async_publish.call_args_list]
+
+
+async def _status(hass: HomeAssistant, **changes) -> None:
+    async_fire_mqtt_message(hass, "state/ABC123/status", json.dumps({**STATUS, **changes}))
+    await hass.async_block_till_done()
+
+
+async def test_config_flow(hass: HomeAssistant, mqtt_mock) -> None:
+    info = DeviceInfo("ABC123", "Faikout", TopicConfig())
+    with patch("custom_components.faikout_ac.config_flow.async_discover", return_value=info):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.10", "name": "Wohnzimmer"}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Wohnzimmer"
+    assert result["data"] == DATA
+
+
+async def test_config_flow_cannot_connect(hass: HomeAssistant, mqtt_mock) -> None:
+    with patch(
+        "custom_components.faikout_ac.config_flow.async_discover", side_effect=TimeoutError
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.99"}
+        )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_calculates_but_does_not_send_while_disabled(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    await _status(hass)
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "65"
+    assert hass.states.get("switch.wohnzimmer_demand_control").state == "off"
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+
+async def test_sends_demand_when_enabled_and_heating(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    await _status(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert ("command/ABC123/demand", "65") in _published(mqtt_mock)
+
+    # Not heating → nothing new is sent.
+    mqtt_mock.async_publish.reset_mock()
+    await _status(hass, mode="C", outside=-5)
+    assert mqtt_mock.async_publish.call_count == 0
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "80"
+
+
+async def test_guard_and_override(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    await _status(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _status(hass, env=21.4)
+    assert ("setting/ABC123/heatback", "6") in _published(mqtt_mock)
+    assert hass.states.get("binary_sensor.wohnzimmer_demand_guard").state == "on"
+
+    await _status(hass, env=21.0)
+    assert ("setting/ABC123/heatback", "3") in _published(mqtt_mock)
+    assert hass.states.get("binary_sensor.wohnzimmer_demand_guard").state == "off"
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.wohnzimmer_demand_override_value", "value": 42},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_override"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert ("command/ABC123/demand", "42") in _published(mqtt_mock)
+
+
+async def test_external_sensors_and_group(hass, mqtt_mock) -> None:
+    hass.states.async_set("sensor.aussen", "-5", {"device_class": "temperature"})
+    await _setup(hass, {"outdoor_sensor": "sensor.aussen", "group": "A", "min_demand": 30})
+    peer_data = {**DATA, "device_id": "DEF456", "name": "Schlafzimmer"}
+    peer = MockConfigEntry(
+        domain=DOMAIN, data=peer_data, unique_id="DEF456", options={"group": "A", "min_demand": 50}
+    )
+    peer.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(peer.entry_id)
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.schlafzimmer_demand_control"}, blocking=True
+    )
+
+    await _status(hass, outside=20)
+    assert hass.states.get("sensor.wohnzimmer_demand_outdoor_temperature").state == "-5.0"
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "80"
+
+    hass.states.async_set("sensor.aussen", "20", {"device_class": "temperature"})
+    await hass.async_block_till_done()
+    calc = hass.states.get("sensor.wohnzimmer_calculated_demand")
+    assert calc.state == "50"  # curve gives 30, group peer floor is 50
+    assert calc.attributes["group_floor"] == 50
+
+
+async def test_options_flow_validation(hass, mqtt_mock) -> None:
+    entry = await _setup(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    base = {
+        "curve": "-5:80",
+        "min_demand": 30,
+        "max_demand": 95,
+        "boost_enabled": True,
+        "boost_stages": "0.3:5",
+        "taper_enabled": True,
+        "taper_max": 15,
+        "guard_enabled": True,
+        "heatback_normal": 3,
+        "heatback_guard": 6,
+        "delay_increase": 300,
+        "delay_reduce": 0,
+    }
+    result = await hass.config_entries.options.async_configure(result["flow_id"], base)
+    assert result["errors"] == {"curve": "curve_too_short"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, "curve": "-5:80, 15:30"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["curve"] == "-5:80, 15:30"

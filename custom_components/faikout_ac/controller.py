@@ -1,0 +1,350 @@
+"""Per-device runtime: MQTT status and demand control."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.components import mqtt
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_NAME, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+
+from .const import (
+    CONF_APP_NAME,
+    CONF_BOOST_ENABLED,
+    CONF_BOOST_STAGES,
+    CONF_CURVE,
+    CONF_DELAY_INCREASE,
+    CONF_DELAY_REDUCE,
+    CONF_DEVICE_ID,
+    CONF_GROUP,
+    CONF_GUARD_ENABLED,
+    CONF_HEATBACK_GUARD,
+    CONF_HEATBACK_NORMAL,
+    CONF_MAX_DEMAND,
+    CONF_MIN_DEMAND,
+    CONF_OUTDOOR_SENSOR,
+    CONF_ROOM_SENSOR,
+    CONF_TAPER_ENABLED,
+    CONF_TAPER_MAX,
+    CONF_TOPICS,
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    FALLBACK_INTERVAL,
+    MIN_RUN_INTERVAL,
+    MODE_HEAT,
+    STATUS_AUTOR,
+    STATUS_AUTOT,
+    STATUS_MODE,
+    STATUS_OUTDOOR,
+    STATUS_POWER,
+    STATUS_ROOM,
+)
+from .demand import (
+    DemandConfig,
+    DemandRateLimiter,
+    DemandResult,
+    calculate_demand,
+    guard_transition,
+    parse_pairs,
+)
+from .discovery import TopicConfig, Topics
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def build_demand_config(options: dict[str, Any]) -> DemandConfig:
+    """Turn config entry options into a DemandConfig."""
+    o = {**DEFAULT_OPTIONS, **options}
+    return DemandConfig(
+        curve=parse_pairs(str(o[CONF_CURVE])),
+        min_demand=float(o[CONF_MIN_DEMAND]),
+        max_demand=float(o[CONF_MAX_DEMAND]),
+        boost_enabled=bool(o[CONF_BOOST_ENABLED]),
+        boost_stages=parse_pairs(str(o[CONF_BOOST_STAGES])),
+        taper_enabled=bool(o[CONF_TAPER_ENABLED]),
+        taper_max=float(o[CONF_TAPER_MAX]),
+        guard_enabled=bool(o[CONF_GUARD_ENABLED]),
+        heatback_normal=float(o[CONF_HEATBACK_NORMAL]),
+        heatback_guard=float(o[CONF_HEATBACK_GUARD]),
+        delay_increase=float(o[CONF_DELAY_INCREASE]),
+        delay_reduce=float(o[CONF_DELAY_REDUCE]),
+    )
+
+
+def _num(value: Any) -> float | None:
+    try:
+        return None if value is None else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fmt(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else str(value)
+
+
+class FaikoutDevice:
+    """One Faikout device: status from MQTT, demand control state."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        data = entry.data
+        self.device_id: str = data[CONF_DEVICE_ID]
+        self.name: str = data[CONF_NAME]
+        self.host: str = data[CONF_HOST]
+        self.topics = Topics(
+            self.device_id, data[CONF_APP_NAME], TopicConfig(**data[CONF_TOPICS])
+        )
+        options = {**DEFAULT_OPTIONS, **entry.options}
+        self.group: str = str(options.get(CONF_GROUP) or "")
+        self.outdoor_sensor: str | None = options.get(CONF_OUTDOOR_SENSOR) or None
+        self.room_sensor: str | None = options.get(CONF_ROOM_SENSOR) or None
+        self.cfg = build_demand_config(entry.options)
+
+        self.status: dict[str, Any] = {}
+        self.available = False
+
+        # Demand control state; switches and number restore their values.
+        self.demand_enabled = False
+        self.override_active = False
+        self.override_value = 50.0
+        self.guard_active = False
+        self.result: DemandResult | None = None
+        self.outdoor: float | None = None
+        self.room: float | None = None
+
+        self._limiter = DemandRateLimiter()
+        self._last_run = 0.0
+        self._running = False
+        self._listeners: list[Callable[[], None]] = []
+        self._unsubs: list[Callable[[], None]] = []
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Device registry entry."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, self.device_id)},
+            name=self.name,
+            manufacturer="RevK",
+            model="Faikout",
+            serial_number=self.device_id,
+            configuration_url=f"http://{self.host}/",
+        )
+
+    # ------------------------------------------------------------------ setup
+
+    async def async_start(self) -> None:
+        """Subscribe to MQTT and sensors, start the fallback timer."""
+        self._unsubs.append(
+            await mqtt.async_subscribe(
+                self.hass, self.topics.status, self._on_status, qos=1
+            )
+        )
+        sensors = [s for s in (self.outdoor_sensor, self.room_sensor) if s]
+        if sensors:
+            self._unsubs.append(
+                async_track_state_change_event(self.hass, sensors, self._on_sensor)
+            )
+        self._unsubs.append(
+            async_track_time_interval(self.hass, self._on_timer, FALLBACK_INTERVAL)
+        )
+
+    async def async_stop(self) -> None:
+        """Undo async_start."""
+        while self._unsubs:
+            self._unsubs.pop()()
+
+    @callback
+    def add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
+        """Register an entity update callback; returns a remover."""
+        self._listeners.append(update)
+        return lambda: self._listeners.remove(update)
+
+    @callback
+    def _notify(self) -> None:
+        for update in list(self._listeners):
+            update()
+
+    # ---------------------------------------------------------------- triggers
+
+    @callback
+    def _on_status(self, msg: mqtt.ReceiveMessage) -> None:
+        try:
+            payload = json.loads(msg.payload)
+        except (TypeError, ValueError):
+            _LOGGER.warning("%s: invalid status payload", self.name)
+            return
+        if not isinstance(payload, dict):
+            return
+        self.status = payload
+        self.available = True
+        self._notify()
+        self._schedule_run()
+
+    @callback
+    def _on_sensor(self, event: Event[EventStateChangedData]) -> None:
+        self._schedule_run()
+
+    @callback
+    def _on_timer(self, _now: Any) -> None:
+        self._schedule_run()
+
+    @callback
+    def _schedule_run(self, force: bool = False) -> None:
+        if self._running:
+            return
+        if not force and time.monotonic() - self._last_run < MIN_RUN_INTERVAL:
+            return
+        self.hass.async_create_task(self.async_run(), eager_start=True)
+
+    # ---------------------------------------------------- entity-driven changes
+
+    async def async_set_demand_enabled(self, enabled: bool) -> None:
+        """Switch demand control on/off."""
+        self.demand_enabled = enabled
+        if not enabled and self.guard_active:
+            # Do not leave the device with the guard heatback.
+            self.guard_active = False
+            await self._publish_setting("heatback", self.cfg.heatback_normal)
+        self._notify()
+        self._schedule_run(force=True)
+
+    async def async_set_override(
+        self, active: bool | None = None, value: float | None = None
+    ) -> None:
+        """Change manual override state and/or value."""
+        if active is not None:
+            self.override_active = active
+        if value is not None:
+            self.override_value = value
+        self._notify()
+        self._schedule_run(force=True)
+
+    # ------------------------------------------------------------ calculation
+
+    def _read_temp(self, entity_id: str | None, status_key: str) -> float | None:
+        if entity_id:
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                return None
+            return _num(state.state)
+        return _num(self.status.get(status_key))
+
+    def _peer_min_demands(self) -> list[float]:
+        if not self.group:
+            return []
+        peers: list[float] = []
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            peer = getattr(entry, "runtime_data", None)
+            if not isinstance(peer, FaikoutDevice) or peer is self:
+                continue
+            if peer.group == self.group and peer.demand_enabled:
+                peers.append(peer.cfg.min_demand)
+        return peers
+
+    async def async_run(self) -> None:
+        """One demand control cycle."""
+        if self._running:
+            return
+        self._running = True
+        self._last_run = time.monotonic()
+        try:
+            await self._run()
+        finally:
+            self._running = False
+
+    async def _run(self) -> None:
+        outdoor = self._read_temp(self.outdoor_sensor, STATUS_OUTDOOR)
+        room = self._read_temp(self.room_sensor, STATUS_ROOM)
+        if outdoor is None or room is None:
+            return
+        self.outdoor, self.room = outdoor, room
+
+        autot = _num(self.status.get(STATUS_AUTOT))
+        autor = _num(self.status.get(STATUS_AUTOR))
+        heating = (
+            self.status.get(STATUS_POWER) in (True, 1, "1", "true")
+            and self.status.get(STATUS_MODE) == MODE_HEAT
+        )
+
+        try:
+            result = calculate_demand(
+                self.cfg, outdoor, room, autot, autor, self._peer_min_demands()
+            )
+        except ValueError as err:
+            _LOGGER.warning("%s: demand control: %s", self.name, err)
+            return
+        self.result = result
+
+        if self.demand_enabled and self.cfg.guard_enabled:
+            new_guard = guard_transition(self.guard_active, room, autot, autor)
+            if new_guard is not None:
+                self.guard_active = new_guard
+                heatback = (
+                    self.cfg.heatback_guard if new_guard else self.cfg.heatback_normal
+                )
+                _LOGGER.info(
+                    "%s: guard %s, room=%s°C → heatback=%s",
+                    self.name,
+                    "ON" if new_guard else "OFF",
+                    room,
+                    heatback,
+                )
+                await self._publish_setting("heatback", heatback)
+
+        self._notify()
+
+        if not self.demand_enabled or not heating:
+            return
+
+        if self.override_active:
+            await self._send_demand(round(self.override_value))
+            return
+
+        now = time.monotonic()
+        remaining = self._limiter.remaining(self.cfg, result.demand, now)
+        if remaining == 0:
+            await self._send_demand(result.demand)
+        elif remaining > 0:
+            _LOGGER.debug(
+                "%s: demand %s%% → %s%% held, %ds remaining",
+                self.name,
+                self._limiter.last_sent,
+                result.demand,
+                remaining,
+            )
+
+    async def _send_demand(self, demand: int) -> None:
+        if self._limiter.last_sent != demand:
+            _LOGGER.info("%s: demand → %s%%", self.name, demand)
+        self._limiter.mark_sent(demand, time.monotonic())
+        self._publish(self.topics.command("demand"), str(demand))
+
+    async def _publish_setting(self, field: str, value: float) -> None:
+        self._publish(self.topics.setting(field), _fmt(value))
+
+    @callback
+    def _publish(self, topic: str, payload: str) -> None:
+        """Publish without waiting for the broker, so a slow broker never
+        blocks the control cycle."""
+
+        async def publish() -> None:
+            try:
+                await mqtt.async_publish(self.hass, topic, payload)
+            except HomeAssistantError as err:
+                _LOGGER.warning("%s: publish to %s failed: %s", self.name, topic, err)
+
+        self.entry.async_create_background_task(
+            self.hass, publish(), f"{DOMAIN} publish {topic}"
+        )

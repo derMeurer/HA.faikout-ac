@@ -1,0 +1,97 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add Faikout device",
+        "description": "The device is read over HTTP to find its ID and MQTT topics. The MQTT integration must be set up with the broker the device publishes to.",
+        "data": {
+          "host": "IP address or host name",
+          "name": "Name (optional)"
+        }
+      },
+      "reconfigure": {
+        "title": "Change IP address",
+        "data": {
+          "host": "IP address or host name"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the device.",
+      "not_faikout": "The device does not look like a Faikout."
+    },
+    "abort": {
+      "already_configured": "Device is already configured.",
+      "reconfigure_successful": "Device updated.",
+      "wrong_device": "This IP address belongs to a different Faikout."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Demand control",
+        "description": "Pairs are written as value:value, separated by commas.",
+        "data": {
+          "group": "Multi-split group",
+          "outdoor_sensor": "Outdoor temperature sensor",
+          "room_sensor": "Room temperature sensor",
+          "curve": "Heating curve (outdoor °C:demand %)",
+          "min_demand": "Minimum demand",
+          "max_demand": "Maximum demand",
+          "boost_enabled": "Boost",
+          "boost_stages": "Boost stages (K below setpoint:+%)",
+          "taper_enabled": "Taper",
+          "taper_max": "Maximum taper",
+          "guard_enabled": "Guard (overheating protection)",
+          "heatback_normal": "Heatback normal",
+          "heatback_guard": "Heatback while guard is on",
+          "delay_increase": "Delay before increasing",
+          "delay_reduce": "Delay before reducing"
+        },
+        "data_description": {
+          "group": "Indoor units on the same outdoor unit. Each one's demand never drops below the highest minimum demand in its group.",
+          "outdoor_sensor": "Leave empty to use the device's own outdoor reading.",
+          "room_sensor": "Leave empty to use the device's room temperature (env).",
+          "curve": "Example: -5:80, 0:75, 5:65, 10:55, 15:30",
+          "boost_stages": "Example: 0.3:5, 0.6:10"
+        }
+      }
+    },
+    "error": {
+      "invalid_pairs": "Use value:value pairs separated by commas.",
+      "curve_too_short": "The curve needs at least 2 points.",
+      "min_above_max": "Minimum must not be above maximum."
+    }
+  },
+  "entity": {
+    "switch": {
+      "demand_control": {
+        "name": "Demand control"
+      },
+      "demand_override": {
+        "name": "Demand override"
+      }
+    },
+    "number": {
+      "demand_override_value": {
+        "name": "Demand override value"
+      }
+    },
+    "sensor": {
+      "demand_calc": {
+        "name": "Calculated demand"
+      },
+      "demand_outdoor_temp": {
+        "name": "Demand outdoor temperature"
+      },
+      "demand_room_temp": {
+        "name": "Demand room temperature"
+      }
+    },
+    "binary_sensor": {
+      "demand_guard": {
+        "name": "Demand guard"
+      }
+    }
+  }
+}
