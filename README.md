@@ -41,13 +41,21 @@ Gesendet wird nur, wenn die Bedarfsregelung eingeschaltet ist und das Gerät ein
 
 ## Installation
 
-**HACS:** HACS → Integrationen → ⋮ → Benutzerdefinierte Repositories → `https://github.com/derMeurer/HA.faikout-ac`, Kategorie *Integration* → **Faikout AC** installieren → Home Assistant neu starten.
+**HACS (ein Klick):**
+
+[![Repository in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=derMeurer&repository=HA.faikout-ac&category=integration)
+
+Der Button öffnet deine Home-Assistant-Instanz und fügt das Repository in HACS hinzu. Danach **Herunterladen** und Home Assistant neu starten.
+
+**HACS (von Hand):** HACS → Integrationen → ⋮ → Benutzerdefinierte Repositories → `https://github.com/derMeurer/HA.faikout-ac`, Kategorie *Integration* → **Faikout AC** installieren → Home Assistant neu starten.
 
 **Manuell:** Ordner `custom_components/faikout_ac` nach `<config>/custom_components/` kopieren und Home Assistant neu starten.
 
 ## Einrichtung
 
-1. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Faikout AC**
+[![Einrichtung der Integration starten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=faikout_ac)
+
+1. Button oben anklicken oder: Einstellungen → Geräte & Dienste → Integration hinzufügen → **Faikout AC**
 2. IP-Adresse des Geräts eingeben. Geräte-ID und MQTT-Topic-Einstellungen werden von der Weboberfläche des Geräts gelesen.
 3. Über **Konfigurieren** die Bedarfsregelung einstellen (Kurve, Boost, Taper, Guard, Gruppe, Sensoren).
 4. `switch.<name>_demand_control` einschalten.
