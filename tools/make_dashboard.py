@@ -47,6 +47,7 @@ SUFFIXES = {
         "heatback_guard": "heatback_guard",
         "delay_up": "verzogerung_erhohen",
         "delay_down": "verzogerung_absenken",
+        "chart": "kennlinien",
     },
     "en": {
         "calc": "calculated_demand",
@@ -69,6 +70,7 @@ SUFFIXES = {
         "heatback_guard": "heatback_guard",
         "delay_up": "delay_increase",
         "delay_down": "delay_reduce",
+        "chart": "demand_curves",
     },
 }
 
@@ -243,6 +245,7 @@ SETTINGS_HELP = """\
 **Taper:** senkt den Bedarf, wenn der Raum knapp über dem Sollwert liegt, höchstens um *Maximale Absenkung*.
 **Guard:** ab Sollwert + Hysterese + 0,1 K wird *Heatback Guard* statt *Heatback normal* gesetzt.
 **Verzögerung:** so lange wird eine Erhöhung bzw. Absenkung seit der letzten Änderung zurückgehalten.
+Die **Kennlinien** über jedem Gerät zeichnet die Integration mit derselben Rechnung, mit der sie regelt (inkl. 5er-Rundung); der weiße Punkt ist der aktuelle Arbeitspunkt.
 Änderungen wirken sofort. Die Temperatursensoren stellst du unter Einstellungen → Geräte & Dienste → Faikout AC → Konfigurieren ein."""
 
 
@@ -259,6 +262,13 @@ def settings_section(title: str, slug: str, s: dict[str, str]) -> dict:
         "type": "grid",
         "cards": [
             {"type": "heading", "heading": title, "icon": "mdi:tune-variant"},
+            {
+                "type": "picture-entity",
+                "entity": f"image.{slug}_{s['chart']}",
+                "show_name": False,
+                "show_state": False,
+                "grid_options": {"columns": "full"},
+            },
             {
                 "type": "entities",
                 "show_header_toggle": False,

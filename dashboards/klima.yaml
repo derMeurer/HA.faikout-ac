@@ -311,6 +311,7 @@ views:
         **Taper:** senkt den Bedarf, wenn der Raum knapp über dem Sollwert liegt, höchstens um *Maximale Absenkung*.
         **Guard:** ab Sollwert + Hysterese + 0,1 K wird *Heatback Guard* statt *Heatback normal* gesetzt.
         **Verzögerung:** so lange wird eine Erhöhung bzw. Absenkung seit der letzten Änderung zurückgehalten.
+        Die **Kennlinien** über jedem Gerät zeichnet die Integration mit derselben Rechnung, mit der sie regelt (inkl. 5er-Rundung); der weiße Punkt ist der aktuelle Arbeitspunkt.
         Änderungen wirken sofort. Die Temperatursensoren stellst du unter Einstellungen → Geräte & Dienste → Faikout AC → Konfigurieren ein.
       grid_options:
         columns: full
@@ -319,6 +320,12 @@ views:
     - type: heading
       heading: RAUM1
       icon: mdi:tune-variant
+    - type: picture-entity
+      entity: image.geraet1_kennlinien
+      show_name: false
+      show_state: false
+      grid_options:
+        columns: full
     - type: entities
       show_header_toggle: false
       grid_options:
@@ -367,6 +374,12 @@ views:
     - type: heading
       heading: RAUM2
       icon: mdi:tune-variant
+    - type: picture-entity
+      entity: image.geraet2_kennlinien
+      show_name: false
+      show_state: false
+      grid_options:
+        columns: full
     - type: entities
       show_header_toggle: false
       grid_options:
@@ -415,6 +428,12 @@ views:
     - type: heading
       heading: RAUM3
       icon: mdi:tune-variant
+    - type: picture-entity
+      entity: image.geraet3_kennlinien
+      show_name: false
+      show_state: false
+      grid_options:
+        columns: full
     - type: entities
       show_header_toggle: false
       grid_options:

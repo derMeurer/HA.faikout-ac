@@ -143,6 +143,11 @@
       "boost_stages": {
         "name": "Boost-Stufen"
       }
+    },
+    "image": {
+      "demand_chart": {
+        "name": "Kennlinien"
+      }
     }
   },
   "exceptions": {

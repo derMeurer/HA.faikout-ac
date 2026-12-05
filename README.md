@@ -35,6 +35,7 @@ Home Assistant bildet die Entitäts-IDs in der Sprache der Instanz. `<name>` ist
 | `sensor.<name>_verwendete_aussentemperatur` | `sensor.<name>_demand_outdoor_temperature` | Verwendete Außentemperatur |
 | `sensor.<name>_verwendete_raumtemperatur` | `sensor.<name>_demand_room_temperature` | Verwendete Raumtemperatur |
 | `binary_sensor.<name>_guard_aktiv` | `binary_sensor.<name>_demand_guard` | Guard aktiv |
+| `image.<name>_kennlinien` | `image.<name>_demand_curves` | Kennlinien als Bild (siehe unten) |
 
 **Einstellungen als Entitäten** (Kategorie *Konfiguration*, im Dashboard änderbar, wirken sofort):
 
@@ -122,7 +123,16 @@ Inhalt:
 - **Außengerät (Multi-Split):** Tabelle aller Innengeräte mit Betrieb, berechnetem Bedarf und Bedarf am Gerät; markiert das Gerät, dessen Wert am Außengerät wirksam ist
 - **Eine Spalte pro Innengerät:** Klima-Steuerung, Bedarf am Gerät, Leistung, berechneter Bedarf, Guard, Temperaturen, Schalter und Berechnung (Basis, Boost, Taper, Gruppen-Minimum)
 - **Verläufe über 24 Stunden:** Bedarf, Leistungsaufnahme, Temperaturen
-- **Zweite Ansicht „Einstellungen“:** alle Einstellungen der Bedarfsregelung pro Innengerät mit kurzer Erklärung
+- **Zweite Ansicht „Einstellungen“:** pro Innengerät die Kennlinien und alle Einstellungen der Bedarfsregelung, mit kurzer Erklärung
+
+### Kennlinien
+
+Die Integration zeichnet pro Gerät ein Bild mit zwei Diagrammen:
+
+1. **Bedarf über Außentemperatur:** Heizkurve und je eine Linie pro Boost-Stufe, Mindest- und Höchstbedarf, aktueller Arbeitspunkt
+2. **Bedarf über Raumabweichung** (Raum − Sollwert) bei der aktuellen Außentemperatur: links die Boost-Stufen, rechts Taper bis zur Guard-Schwelle, ab der `heatback` auf den Guard-Wert wechselt
+
+Jede Linie wird mit derselben Funktion berechnet, mit der geregelt wird, inklusive Rundung auf 5er-Schritte, Grenzen und Multi-Split-Untergrenze. Das Bild wird neu gezeichnet, wenn sich Einstellungen oder Arbeitspunkt ändern. Es ist ein Bild (SVG) mit dunklem Hintergrund; Werte per Mauszeiger ablesen geht nicht.
 
 ### Vorlage einsetzen
 
@@ -164,6 +174,7 @@ pytest
 - `custom_components/faikout_ac/demand.py`: Regellogik ohne Home-Assistant-Abhängigkeit
 - `custom_components/faikout_ac/discovery.py`: HTML-Auswertung und MQTT-Topics
 - `custom_components/faikout_ac/controller.py`: Laufzeit pro Gerät (MQTT, Trigger, Senden)
+- `custom_components/faikout_ac/chart.py`: Kennlinien als SVG, ohne Home-Assistant-Abhängigkeit
 - `tools/make_dashboard.py`: erzeugt das Dashboard bzw. die Vorlage `dashboards/klima.yaml`
 - `iobroker/`: der ursprüngliche ioBroker-Adapter als Referenz
 

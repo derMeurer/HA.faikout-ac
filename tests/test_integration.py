@@ -434,3 +434,48 @@ async def test_options_flow_still_reloads(hass, mqtt_mock) -> None:
 async def test_group_select_shows_stored_group(hass, mqtt_mock) -> None:
     await _setup(hass, {"group": "A"})
     assert hass.states.get("select.wohnzimmer_multi_split_group").state == "a"
+
+
+def test_chart_svg_is_valid_and_uses_control_function() -> None:
+    import xml.etree.ElementTree as ET
+
+    from custom_components.faikout_ac.chart import ChartInput, render_svg
+    from custom_components.faikout_ac.demand import DemandConfig
+
+    svg = render_svg(ChartInput(DemandConfig(), outdoor=5.5, room=21.0, setpoint=22.0,
+                                hysteresis=0.3, demand=75))
+    root = ET.fromstring(svg)
+    texts = [t.text for t in root.iter("{http://www.w3.org/2000/svg}text")]
+    assert "Heizkurve" in texts
+    assert "Boost +10 % (≥0,6 K)" in texts
+    assert "jetzt 75 %" in texts
+    assert "Guard ab +0,4 K" in texts
+    # Without boost/guard and without operating point
+    svg = render_svg(ChartInput(DemandConfig(boost_enabled=False, guard_enabled=False)))
+    texts = [t.text for t in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text")]
+    assert not any(t and t.startswith("Boost") for t in texts)
+    assert "Sollwert unbekannt" in texts
+
+
+async def test_chart_image_entity(hass, mqtt_mock, hass_client) -> None:
+    entry = await _setup(hass)
+    await _ha_state(hass)
+    state = hass.states.get("image.wohnzimmer_demand_curves")
+    assert state is not None
+    client = await hass_client()
+    resp = await client.get(state.attributes["entity_picture"])
+    assert resp.status == 200
+    assert resp.headers["Content-Type"].startswith("image/svg+xml")
+    body = await resp.text()
+    assert "jetzt 75 %" in body
+
+    # A settings change redraws the picture
+    before = state.state
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.wohnzimmer_boost"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    after = hass.states.get("image.wohnzimmer_demand_curves")
+    assert after.state != before
+    resp = await client.get(after.attributes["entity_picture"])
+    assert "Boost +10" not in await resp.text()

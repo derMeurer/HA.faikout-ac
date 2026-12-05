@@ -399,7 +399,7 @@ class FaikoutDevice:
             and self.status.get(STATUS_MODE) == MODE_HEAT
         )
 
-    def _peer_min_demands(self) -> list[float]:
+    def peer_min_demands(self) -> list[float]:
         if not self.group:
             return []
         peers: list[float] = []
@@ -440,7 +440,7 @@ class FaikoutDevice:
 
         try:
             result = calculate_demand(
-                self.cfg, outdoor, room, autot, autor, self._peer_min_demands()
+                self.cfg, outdoor, room, autot, autor, self.peer_min_demands()
             )
         except ValueError as err:
             _LOGGER.warning("%s: demand control: %s", self.name, err)

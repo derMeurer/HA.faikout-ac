@@ -143,6 +143,11 @@
       "boost_stages": {
         "name": "Boost stages"
       }
+    },
+    "image": {
+      "demand_chart": {
+        "name": "Demand curves"
+      }
     }
   },
   "exceptions": {
