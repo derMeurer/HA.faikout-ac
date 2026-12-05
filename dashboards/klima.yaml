@@ -1,0 +1,293 @@
+# Dashboard "Klima" für Faikout AC – Vorlage
+# Platzhalter per Suchen & Ersetzen ändern, Anleitung in README.md:
+#   RAUM1..3      Überschrift, z. B. Arbeitszimmer
+#   geraet1..3    Name der Entitäten dieser Integration, z. B. daikinarbeitszimmer
+#                 (aus switch.daikinarbeitszimmer_bedarfsregelung)
+#   firmware1..3  Name der Entitäten der Faikout-Firmware, z. B. daikin_arbeitszimmer
+#                 (aus climate.daikin_arbeitszimmer_mqtt_hvac)
+# Weniger als drei Geräte: Abschnitt RAUM3 und seine Zeilen in Tabelle und Verläufen löschen.
+# Die Entitätsnamen gelten für eine deutschsprachige Instanz; für Englisch:
+#   python3 tools/make_dashboard.py --lang en
+title: Klima
+views:
+- title: Bedarfsregelung
+  path: bedarfsregelung
+  icon: mdi:heat-pump
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    column_span: 3
+    cards:
+    - type: heading
+      heading: Außengerät (Multi-Split)
+      icon: mdi:heat-pump-outline
+    - type: markdown
+      content: |-
+        {%- set rooms = [('RAUM1', 'geraet1', 'firmware1'), ('RAUM2', 'geraet2', 'firmware2'), ('RAUM3', 'geraet3', 'firmware3')] %}
+        {%- set modes = {'heat': 'Heizen', 'cool': 'Kühlen', 'dry': 'Entfeuchten', 'fan_only': 'Lüften', 'heat_cool': 'Auto', 'auto': 'Auto', 'off': 'Aus'} %}
+        {%- set ns = namespace(calc=[], dev=[]) %}
+        {%- for t, s, fw in rooms %}
+        {%- set d = states('select.' ~ fw ~ '_demand_control') %}
+        {%- if is_state('climate.' ~ fw ~ '_mqtt_hvac', 'heat') and d | is_number %}{% set ns.dev = ns.dev + [d | int] %}{% endif %}
+        {%- endfor %}
+        {%- set top = ns.dev | max if ns.dev else none %}
+        | Raum | Betrieb | Bedarf berechnet | Bedarf am Gerät |
+        |:--|:--|--:|--:|
+        {%- for t, s, fw in rooms %}
+        {%- set mode = states('climate.' ~ fw ~ '_mqtt_hvac') %}
+        {%- set c = states('sensor.' ~ s ~ '_berechneter_bedarf') %}
+        {%- set d = states('select.' ~ fw ~ '_demand_control') %}
+        {%- set heat = mode == 'heat' %}
+        {%- if heat and c | is_number %}{% set ns.calc = ns.calc + [c | int] %}{% endif %}
+        {%- set lead = heat and top is not none and d | is_number and d | int == top %}
+        | {{ '**' ~ t ~ '**' if lead else t }} | {{ modes.get(mode, mode) }} | {{ (c | int ~ ' %') if c | is_number else '–' }} | {{ ('**' ~ d ~ ' %** ◀' if lead else d ~ ' %') if d | is_number else '–' }} |
+        {%- endfor %}
+
+        {% if top is not none -%}
+        ### Am Außengerät wirksam: {{ top }} %
+        Berechnet wären {{ ns.calc | max if ns.calc else '–' }} %. Es zählt nur der höchste Bedarf der Geräte, die gerade heizen.
+        {%- else -%}
+        ### Außengerät: kein Gerät heizt
+        {%- endif %}
+      grid_options:
+        columns: full
+  - type: grid
+    cards:
+    - type: heading
+      heading: RAUM1
+      icon: mdi:air-conditioner
+    - type: tile
+      entity: climate.firmware1_mqtt_hvac
+      name: Klima
+      grid_options:
+        columns: full
+      features:
+      - type: target-temperature
+    - type: tile
+      entity: select.firmware1_demand_control
+      name: Bedarf am Gerät
+      icon: mdi:speedometer
+    - type: tile
+      entity: sensor.firmware1_power_consumption
+      name: Leistung
+    - type: tile
+      entity: sensor.geraet1_berechneter_bedarf
+      name: Bedarf berechnet
+      icon: mdi:gauge
+    - type: tile
+      entity: binary_sensor.geraet1_guard_aktiv
+      name: Guard
+    - type: tile
+      entity: sensor.geraet1_verwendete_aussentemperatur
+      name: Außen
+    - type: tile
+      entity: sensor.geraet1_verwendete_raumtemperatur
+      name: Raum
+    - type: entities
+      title: Steuerung
+      show_header_toggle: false
+      entities:
+      - entity: switch.geraet1_bedarfsregelung
+        name: Bedarfsregelung
+      - entity: switch.geraet1_bedarf_manuell
+        name: Bedarf manuell
+      - entity: number.geraet1_manueller_bedarfswert
+        name: Manueller Wert
+    - type: entities
+      title: Berechnung
+      entities:
+      - type: attribute
+        entity: sensor.geraet1_berechneter_bedarf
+        attribute: base
+        name: Basis (Heizkurve)
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet1_berechneter_bedarf
+        attribute: boost
+        name: Boost
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet1_berechneter_bedarf
+        attribute: taper
+        name: Taper
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet1_berechneter_bedarf
+        attribute: group_floor
+        name: Gruppen-Minimum
+        suffix: '%'
+  - type: grid
+    cards:
+    - type: heading
+      heading: RAUM2
+      icon: mdi:air-conditioner
+    - type: tile
+      entity: climate.firmware2_mqtt_hvac
+      name: Klima
+      grid_options:
+        columns: full
+      features:
+      - type: target-temperature
+    - type: tile
+      entity: select.firmware2_demand_control
+      name: Bedarf am Gerät
+      icon: mdi:speedometer
+    - type: tile
+      entity: sensor.firmware2_power_consumption
+      name: Leistung
+    - type: tile
+      entity: sensor.geraet2_berechneter_bedarf
+      name: Bedarf berechnet
+      icon: mdi:gauge
+    - type: tile
+      entity: binary_sensor.geraet2_guard_aktiv
+      name: Guard
+    - type: tile
+      entity: sensor.geraet2_verwendete_aussentemperatur
+      name: Außen
+    - type: tile
+      entity: sensor.geraet2_verwendete_raumtemperatur
+      name: Raum
+    - type: entities
+      title: Steuerung
+      show_header_toggle: false
+      entities:
+      - entity: switch.geraet2_bedarfsregelung
+        name: Bedarfsregelung
+      - entity: switch.geraet2_bedarf_manuell
+        name: Bedarf manuell
+      - entity: number.geraet2_manueller_bedarfswert
+        name: Manueller Wert
+    - type: entities
+      title: Berechnung
+      entities:
+      - type: attribute
+        entity: sensor.geraet2_berechneter_bedarf
+        attribute: base
+        name: Basis (Heizkurve)
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet2_berechneter_bedarf
+        attribute: boost
+        name: Boost
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet2_berechneter_bedarf
+        attribute: taper
+        name: Taper
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet2_berechneter_bedarf
+        attribute: group_floor
+        name: Gruppen-Minimum
+        suffix: '%'
+  - type: grid
+    cards:
+    - type: heading
+      heading: RAUM3
+      icon: mdi:air-conditioner
+    - type: tile
+      entity: climate.firmware3_mqtt_hvac
+      name: Klima
+      grid_options:
+        columns: full
+      features:
+      - type: target-temperature
+    - type: tile
+      entity: select.firmware3_demand_control
+      name: Bedarf am Gerät
+      icon: mdi:speedometer
+    - type: tile
+      entity: sensor.firmware3_power_consumption
+      name: Leistung
+    - type: tile
+      entity: sensor.geraet3_berechneter_bedarf
+      name: Bedarf berechnet
+      icon: mdi:gauge
+    - type: tile
+      entity: binary_sensor.geraet3_guard_aktiv
+      name: Guard
+    - type: tile
+      entity: sensor.geraet3_verwendete_aussentemperatur
+      name: Außen
+    - type: tile
+      entity: sensor.geraet3_verwendete_raumtemperatur
+      name: Raum
+    - type: entities
+      title: Steuerung
+      show_header_toggle: false
+      entities:
+      - entity: switch.geraet3_bedarfsregelung
+        name: Bedarfsregelung
+      - entity: switch.geraet3_bedarf_manuell
+        name: Bedarf manuell
+      - entity: number.geraet3_manueller_bedarfswert
+        name: Manueller Wert
+    - type: entities
+      title: Berechnung
+      entities:
+      - type: attribute
+        entity: sensor.geraet3_berechneter_bedarf
+        attribute: base
+        name: Basis (Heizkurve)
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet3_berechneter_bedarf
+        attribute: boost
+        name: Boost
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet3_berechneter_bedarf
+        attribute: taper
+        name: Taper
+        suffix: '%'
+      - type: attribute
+        entity: sensor.geraet3_berechneter_bedarf
+        attribute: group_floor
+        name: Gruppen-Minimum
+        suffix: '%'
+  - type: grid
+    column_span: 3
+    cards:
+    - type: heading
+      heading: Verlauf (24 Stunden)
+      icon: mdi:chart-line
+    - type: history-graph
+      title: Berechneter Bedarf
+      hours_to_show: 24
+      grid_options:
+        columns: full
+      entities:
+      - entity: sensor.geraet1_berechneter_bedarf
+        name: RAUM1
+      - entity: sensor.geraet2_berechneter_bedarf
+        name: RAUM2
+      - entity: sensor.geraet3_berechneter_bedarf
+        name: RAUM3
+    - type: history-graph
+      title: Leistungsaufnahme
+      hours_to_show: 24
+      grid_options:
+        columns: full
+      entities:
+      - entity: sensor.firmware1_power_consumption
+        name: RAUM1
+      - entity: sensor.firmware2_power_consumption
+        name: RAUM2
+      - entity: sensor.firmware3_power_consumption
+        name: RAUM3
+    - type: history-graph
+      title: Temperaturen
+      hours_to_show: 24
+      grid_options:
+        columns: full
+      entities:
+      - entity: sensor.geraet1_verwendete_aussentemperatur
+        name: Außen
+      - entity: sensor.geraet1_verwendete_raumtemperatur
+        name: RAUM1
+      - entity: sensor.geraet2_verwendete_raumtemperatur
+        name: RAUM2
+      - entity: sensor.geraet3_verwendete_raumtemperatur
+        name: RAUM3
