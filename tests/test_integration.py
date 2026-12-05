@@ -303,3 +303,49 @@ async def test_outdoor_shown_without_room(hass, mqtt_mock) -> None:
     await hass.async_block_till_done()
     assert hass.states.get("sensor.wohnzimmer_demand_outdoor_temperature").state == "4.5"
     assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "unknown"
+
+
+# What the firmware sends for Home Assistant on state/<id> (revk_state_extra)
+HA_STATE = {"id": "AABBCCDDEEFF", "up": True, "power": True, "mode": "heat", "target": 22.0,
+            "temp": 21.0, "outside": 5.5, "demand": 40}
+
+
+async def _ha_state(hass: HomeAssistant, **changes) -> None:
+    async_fire_mqtt_message(hass, "state/ABC123", json.dumps({**HA_STATE, **changes}))
+    await hass.async_block_till_done()
+
+
+async def test_works_with_ha_state_only(hass, mqtt_mock) -> None:
+    """No retained detail status after a restart: the HA state is enough."""
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _ha_state(hass)
+    assert hass.states.get("sensor.wohnzimmer_demand_outdoor_temperature").state == "5.5"
+    assert hass.states.get("sensor.wohnzimmer_demand_room_temperature").state == "21.0"
+    # 5.5 °C → 64 %, 1 K below target 22 → +10 % boost → 74 → 75
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "75"
+    assert ("command/ABC123/demand", "75") in _published(mqtt_mock)
+
+
+async def test_ha_state_off_sends_nothing(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _ha_state(hass, power=False, mode="off")
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "75"
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+
+async def test_heat_cool_uses_detail_mode(hass, mqtt_mock) -> None:
+    """With Faikout auto control the HA mode is heat_cool even when heating."""
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _ha_state(hass, mode="heat_cool")
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+    await _status(hass, mode="H")
+    assert any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))

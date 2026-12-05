@@ -89,11 +89,11 @@ def outdoor_card(rooms: list[tuple[str, str, str]], s: dict[str, str]) -> dict:
         [
             "{%- set rooms = [" + room_list + "] %}",
             "{%- set modes = " + MODES + " %}",
-            "{%- set ns = namespace(calc=[], dev=[]) %}",
+            "{%- set ns = namespace(calc=[], dev=[], heating=0) %}",
             "{%- for t, s, fw in rooms %}",
             "{%- set d = states('select.' ~ fw ~ '_demand_control') %}",
-            "{%- if is_state('climate.' ~ fw ~ '_mqtt_hvac', 'heat') and d | is_number %}"
-            "{% set ns.dev = ns.dev + [d | int] %}{% endif %}",
+            "{%- if is_state('climate.' ~ fw ~ '_mqtt_hvac', 'heat') %}{% set ns.heating = ns.heating + 1 %}"
+            "{% if d | is_number %}{% set ns.dev = ns.dev + [d | int] %}{% endif %}{% endif %}",
             "{%- endfor %}",
             "{%- set top = ns.dev | max if ns.dev else none %}",
             "| Raum | Betrieb | Bedarf berechnet | Bedarf am Gerät |",
@@ -114,6 +114,10 @@ def outdoor_card(rooms: list[tuple[str, str, str]], s: dict[str, str]) -> dict:
             "### Am Außengerät wirksam: {{ top }} %",
             "Berechnet wären {{ ns.calc | max if ns.calc else '–' }} %. "
             "Es zählt nur der höchste Bedarf der Geräte, die gerade heizen.",
+            "{%- elif ns.heating -%}",
+            "### Am Außengerät wirksam: unbekannt",
+            "Die heizenden Geräte melden keinen Bedarf in 5er-Stufen. "
+            "Nach dem nächsten Senden der Bedarfsregelung erscheint er hier.",
             "{%- else -%}",
             "### Außengerät: kein Gerät heizt",
             "{%- endif %}",

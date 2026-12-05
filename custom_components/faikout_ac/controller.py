@@ -122,7 +122,12 @@ class FaikoutDevice:
         # Registry id of the firmware's own MQTT device, if there is one.
         self._firmware_device_id: str | None = None
 
+        # Detailed status (state/<id>/status): only sent on mode changes or
+        # with "livestatus", so after a restart it may stay empty for long.
         self.status: dict[str, Any] = {}
+        # Home Assistant state (state/<id>): sent on every change, has power,
+        # mode, outside, temp (env, else home), target and demand.
+        self.ha_state: dict[str, Any] = {}
         self.available = False
 
         # Demand control state; switches and number restore their values.
@@ -219,6 +224,11 @@ class FaikoutDevice:
                 self.hass, self.topics.status, self._on_status, qos=1
             )
         )
+        self._unsubs.append(
+            await mqtt.async_subscribe(
+                self.hass, self.topics.state, self._on_ha_state, qos=1
+            )
+        )
         sensors = [s for s in (self.outdoor_sensor, self.room_sensor) if s]
         if sensors:
             self._unsubs.append(
@@ -258,6 +268,18 @@ class FaikoutDevice:
         self.status = payload
         self.available = True
         self._notify()
+        self._schedule_run()
+
+    @callback
+    def _on_ha_state(self, msg: mqtt.ReceiveMessage) -> None:
+        try:
+            payload = json.loads(msg.payload)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(payload, dict):
+            return
+        self.ha_state = payload
+        self.available = True
         self._schedule_run()
 
     @callback
@@ -301,13 +323,47 @@ class FaikoutDevice:
 
     # ------------------------------------------------------------ calculation
 
-    def _read_temp(self, entity_id: str | None, status_key: str) -> float | None:
-        if entity_id:
-            state = self.hass.states.get(entity_id)
-            if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-                return None
-            return _num(state.state)
-        return _num(self.status.get(status_key))
+    def _read_sensor(self, entity_id: str) -> float | None:
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return None
+        return _num(state.state)
+
+    def _first(self, *values: Any) -> float | None:
+        for value in values:
+            if (number := _num(value)) is not None:
+                return number
+        return None
+
+    def device_outdoor(self) -> float | None:
+        """Outdoor temperature reported by the device."""
+        return self._first(self.ha_state.get("outside"), self.status.get(STATUS_OUTDOOR))
+
+    def device_room(self) -> float | None:
+        """Room temperature the unit regulates on: env if sent, else home."""
+        return self._first(
+            self.ha_state.get("temp"),
+            self.status.get(STATUS_ROOM),
+            self.status.get(STATUS_HOME),
+        )
+
+    def device_setpoint(self) -> float | None:
+        """Faikout auto target (autot), else the target the unit reports."""
+        return self._first(self.status.get(STATUS_AUTOT), self.ha_state.get("target"))
+
+    def device_heating(self) -> bool:
+        """Unit is on and heating."""
+        ha_mode = self.ha_state.get("mode")
+        if ha_mode is not None:
+            if ha_mode == "heat":
+                return True
+            if ha_mode == "heat_cool":  # Faikout auto control: ask the detail
+                return self.status.get(STATUS_MODE) == MODE_HEAT
+            return False
+        return (
+            self.status.get(STATUS_POWER) in (True, 1, "1", "true")
+            and self.status.get(STATUS_MODE) == MODE_HEAT
+        )
 
     def _peer_min_demands(self) -> list[float]:
         if not self.group:
@@ -333,23 +389,20 @@ class FaikoutDevice:
             self._running = False
 
     async def _run(self) -> None:
-        outdoor = self._read_temp(self.outdoor_sensor, STATUS_OUTDOOR)
-        room = self._read_temp(self.room_sensor, STATUS_ROOM)
-        if room is None and not self.room_sensor:
-            # "env" is only reported while something sends an external room
-            # temperature; otherwise the unit regulates on its own sensor.
-            room = _num(self.status.get(STATUS_HOME))
+        outdoor = (
+            self._read_sensor(self.outdoor_sensor)
+            if self.outdoor_sensor
+            else self.device_outdoor()
+        )
+        room = self._read_sensor(self.room_sensor) if self.room_sensor else self.device_room()
         self.outdoor, self.room = outdoor, room
         if outdoor is None or room is None:
             self._notify()
             return
 
-        autot = _num(self.status.get(STATUS_AUTOT))
+        autot = self.device_setpoint()
         autor = _num(self.status.get(STATUS_AUTOR))
-        heating = (
-            self.status.get(STATUS_POWER) in (True, 1, "1", "true")
-            and self.status.get(STATUS_MODE) == MODE_HEAT
-        )
+        heating = self.device_heating()
 
         try:
             result = calculate_demand(
