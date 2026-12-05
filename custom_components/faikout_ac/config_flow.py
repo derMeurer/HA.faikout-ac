@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
+import re
 from dataclasses import asdict
 from typing import Any
 
@@ -45,14 +45,24 @@ from .const import (
     GROUPS,
 )
 from .demand import parse_pairs
-from .discovery import DeviceInfo, parse_device_id, parse_topic_config
+from .discovery import DeviceInfo, TopicConfig, parse_device_id, parse_topic_config
 
 _LOGGER = logging.getLogger(__name__)
-TIMEOUT = aiohttp.ClientTimeout(total=6)
+TIMEOUT = aiohttp.ClientTimeout(total=15)
+
+
+def normalize_host(value: str) -> str:
+    """Accept what the browser shows: strip scheme, path and slashes."""
+    host = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", "", value.strip())
+    return host.split("/", 1)[0].strip()
 
 
 async def async_discover(hass: HomeAssistant, host: str) -> DeviceInfo:
-    """Read device ID and MQTT topic settings from the device web pages."""
+    """Read device ID and MQTT topic settings from the device web pages.
+
+    Pages are fetched one after the other: the ESP32 web server copes
+    badly with parallel requests.
+    """
     session = async_get_clientsession(hass)
 
     async def fetch(page: int) -> str:
@@ -61,9 +71,34 @@ async def async_discover(hass: HomeAssistant, host: str) -> DeviceInfo:
             resp.raise_for_status()
             return await resp.text()
 
-    settings, topics = await asyncio.gather(fetch(0), fetch(-3))
+    settings = await fetch(0)
     device_id, app_name = parse_device_id(settings)
-    return DeviceInfo(device_id, app_name, parse_topic_config(topics))
+    try:
+        topics = parse_topic_config(await fetch(-3))
+    except (aiohttp.ClientError, TimeoutError) as err:
+        # Same fallback as the ioBroker adapter: default topic layout.
+        _LOGGER.warning(
+            "Faikout %s: MQTT topic settings not readable (%r), using defaults",
+            host,
+            err,
+        )
+        topics = TopicConfig()
+    return DeviceInfo(device_id, app_name, topics)
+
+
+async def _async_try_discover(
+    hass: HomeAssistant, host: str, errors: dict[str, str]
+) -> DeviceInfo | None:
+    """Run discovery; on failure fill errors and log the real cause."""
+    try:
+        return await async_discover(hass, host)
+    except (aiohttp.ClientError, TimeoutError) as err:
+        _LOGGER.warning("Faikout %s not reachable: %r", host, err)
+        errors["base"] = "cannot_connect"
+    except ValueError as err:
+        _LOGGER.warning("Faikout %s: unexpected settings page: %s", host, err)
+        errors["base"] = "not_faikout"
+    return None
 
 
 def _entry_data(host: str, name: str, info: DeviceInfo) -> dict[str, Any]:
@@ -87,14 +122,9 @@ class FaikoutConfigFlow(ConfigFlow, domain=DOMAIN):
         """Ask for host and name, then run discovery."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
-            try:
-                info = await async_discover(self.hass, host)
-            except (aiohttp.ClientError, TimeoutError):
-                errors["base"] = "cannot_connect"
-            except ValueError:
-                errors["base"] = "not_faikout"
-            else:
+            host = normalize_host(user_input[CONF_HOST])
+            info = await _async_try_discover(self.hass, host, errors)
+            if info is not None:
                 await self.async_set_unique_id(info.device_id)
                 self._abort_if_unique_id_configured(updates={CONF_HOST: host})
                 name = user_input.get(CONF_NAME, "").strip() or info.device_id
@@ -121,14 +151,9 @@ class FaikoutConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
-            try:
-                info = await async_discover(self.hass, host)
-            except (aiohttp.ClientError, TimeoutError):
-                errors["base"] = "cannot_connect"
-            except ValueError:
-                errors["base"] = "not_faikout"
-            else:
+            host = normalize_host(user_input[CONF_HOST])
+            info = await _async_try_discover(self.hass, host, errors)
+            if info is not None:
                 await self.async_set_unique_id(info.device_id)
                 self._abort_if_unique_id_mismatch(reason="wrong_device")
                 return self.async_update_reload_and_abort(

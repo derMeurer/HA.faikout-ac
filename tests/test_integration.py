@@ -190,3 +190,43 @@ async def test_options_flow_validation(hass, mqtt_mock) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.options["curve"] == "-5:80, 15:30"
+
+
+PAGE0 = '<a href="/">Home</a> Faikout<small>v1</small><h1>ABC123 Daikin</h1>'
+PAGE3 = '<input id="topicstate" value="stat"><input id="prefixhost" type="checkbox" checked>'
+
+
+async def _user_flow(hass: HomeAssistant, host: str):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"host": host})
+
+
+async def test_discovery_accepts_browser_url(hass, mqtt_mock, aioclient_mock) -> None:
+    aioclient_mock.get("http://192.0.2.10/revk-settings?_page=0", text=PAGE0)
+    aioclient_mock.get("http://192.0.2.10/revk-settings?_page=-3", text=PAGE3)
+    result = await _user_flow(hass, " http://192.0.2.10/ ")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["host"] == "192.0.2.10"
+    assert result["data"]["device_id"] == "ABC123"
+    assert result["data"]["topics"]["topicstate"] == "stat"
+    assert result["data"]["topics"]["prefixhost"] is True
+
+
+async def test_discovery_topic_page_missing_uses_defaults(hass, mqtt_mock, aioclient_mock) -> None:
+    aioclient_mock.get("http://192.0.2.10/revk-settings?_page=0", text=PAGE0)
+    aioclient_mock.get("http://192.0.2.10/revk-settings?_page=-3", status=404)
+    result = await _user_flow(hass, "192.0.2.10")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["topics"] == DATA["topics"]
+
+
+async def test_discovery_errors(hass, mqtt_mock, aioclient_mock) -> None:
+    aioclient_mock.get("http://192.0.2.10/revk-settings?_page=0", text="<html>no id</html>")
+    result = await _user_flow(hass, "192.0.2.10")
+    assert result["errors"] == {"base": "not_faikout"}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get("http://192.0.2.11/revk-settings?_page=0", exc=TimeoutError)
+    result = await _user_flow(hass, "192.0.2.11")
+    assert result["errors"] == {"base": "cannot_connect"}
