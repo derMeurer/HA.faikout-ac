@@ -23,15 +23,19 @@ Gesendet wird nur, wenn die Bedarfsregelung eingeschaltet ist und das Gerät ein
 
 ### Entitäten pro Gerät
 
-| Entität | Beschreibung |
-|---|---|
-| `switch.<name>_demand_control` | Bedarfsregelung ein/aus |
-| `switch.<name>_demand_override` | Manuelle Übersteuerung ein/aus |
-| `number.<name>_demand_override_value` | Manueller Bedarfswert (30–100 %) |
-| `sensor.<name>_calculated_demand` | Berechneter Bedarf; Attribute `base`, `boost`, `taper`, `group_floor` |
-| `sensor.<name>_demand_outdoor_temperature` | Verwendete Außentemperatur |
-| `sensor.<name>_demand_room_temperature` | Verwendete Raumtemperatur |
-| `binary_sensor.<name>_demand_guard` | Guard aktiv |
+Home Assistant bildet die Entitäts-IDs in der Sprache der Instanz. `<name>` ist der Gerätename in Kleinbuchstaben.
+
+| Deutsch | Englisch | Beschreibung |
+|---|---|---|
+| `switch.<name>_bedarfsregelung` | `switch.<name>_demand_control` | Bedarfsregelung ein/aus |
+| `switch.<name>_bedarf_manuell` | `switch.<name>_demand_override` | Manuelle Übersteuerung ein/aus |
+| `number.<name>_manueller_bedarfswert` | `number.<name>_demand_override_value` | Manueller Bedarfswert (30–100 %) |
+| `sensor.<name>_berechneter_bedarf` | `sensor.<name>_calculated_demand` | Berechneter Bedarf; Attribute `base`, `boost`, `taper`, `group_floor` |
+| `sensor.<name>_verwendete_aussentemperatur` | `sensor.<name>_demand_outdoor_temperature` | Verwendete Außentemperatur |
+| `sensor.<name>_verwendete_raumtemperatur` | `sensor.<name>_demand_room_temperature` | Verwendete Raumtemperatur |
+| `binary_sensor.<name>_guard_aktiv` | `binary_sensor.<name>_demand_guard` | Guard aktiv |
+
+Das Gerät wird als „verbunden über“ mit dem Gerät verknüpft, das die Faikout-Firmware selbst per MQTT anlegt.
 
 ## Voraussetzungen
 
@@ -58,7 +62,7 @@ Der Button öffnet deine Home-Assistant-Instanz und fügt das Repository in HACS
 1. Button oben anklicken oder: Einstellungen → Geräte & Dienste → Integration hinzufügen → **Faikout AC**
 2. IP-Adresse des Geräts eingeben. Geräte-ID und MQTT-Topic-Einstellungen werden von der Weboberfläche des Geräts gelesen.
 3. Über **Konfigurieren** die Bedarfsregelung einstellen (Kurve, Boost, Taper, Guard, Gruppe, Sensoren).
-4. `switch.<name>_demand_control` einschalten.
+4. Den Schalter **Bedarfsregelung** einschalten.
 
 Ändert sich die IP-Adresse oder die Topic-Konfiguration auf dem Gerät: Integration → ⋮ → **Neu konfigurieren**.
 
