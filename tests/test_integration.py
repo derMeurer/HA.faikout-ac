@@ -377,7 +377,7 @@ async def test_settings_entities_apply_live(hass, mqtt_mock) -> None:
 
     await hass.services.async_call(
         "select", "select_option",
-        {"entity_id": "select.wohnzimmer_multi_split_group", "option": "B"}, blocking=True,
+        {"entity_id": "select.wohnzimmer_multi_split_group", "option": "b"}, blocking=True,
     )
     assert entry.options["group"] == "B" and device.group == "B"
     assert entry.runtime_data is device
@@ -429,3 +429,8 @@ async def test_options_flow_still_reloads(hass, mqtt_mock) -> None:
     hass.config_entries.async_update_entry(entry, options={**entry.options, "room_sensor": "sensor.x"})
     await hass.async_block_till_done()
     assert entry.runtime_data is not device
+
+
+async def test_group_select_shows_stored_group(hass, mqtt_mock) -> None:
+    await _setup(hass, {"group": "A"})
+    assert hass.states.get("select.wohnzimmer_multi_split_group").state == "a"

@@ -128,11 +128,11 @@
         "name": "Multi-split group",
         "state": {
           "none": "None",
-          "A": "A",
-          "B": "B",
-          "C": "C",
-          "D": "D",
-          "E": "E"
+          "a": "A",
+          "b": "B",
+          "c": "C",
+          "d": "D",
+          "e": "E"
         }
       }
     },

@@ -27,14 +27,17 @@ class GroupSelect(FaikoutEntity, SelectEntity):
     """Indoor units on the same outdoor unit share a group."""
 
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_options = [NO_GROUP, *GROUPS]
+    # Option keys must be lowercase for translations; stored value stays "A".."E"
+    _attr_options = [NO_GROUP, *(g.lower() for g in GROUPS)]
 
     def __init__(self, device) -> None:
         super().__init__(device, CONF_GROUP)
 
     @property
     def current_option(self) -> str:
-        return str(self.device.option(CONF_GROUP) or "") or NO_GROUP
+        return str(self.device.option(CONF_GROUP) or "").lower() or NO_GROUP
 
     async def async_select_option(self, option: str) -> None:
-        await self.device.async_set_option(CONF_GROUP, "" if option == NO_GROUP else option)
+        await self.device.async_set_option(
+            CONF_GROUP, "" if option == NO_GROUP else option.upper()
+        )
