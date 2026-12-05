@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -13,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_NAME, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -34,6 +36,7 @@ from .const import (
     CONF_MAX_DEMAND,
     CONF_MIN_DEMAND,
     CONF_OUTDOOR_SENSOR,
+    CONF_REVK_ID,
     CONF_ROOM_SENSOR,
     CONF_TAPER_ENABLED,
     CONF_TAPER_MAX,
@@ -43,6 +46,7 @@ from .const import (
     FALLBACK_INTERVAL,
     MIN_RUN_INTERVAL,
     MODE_HEAT,
+    REVK_ID_TIMEOUT,
     STATUS_AUTOR,
     STATUS_AUTOT,
     STATUS_MODE,
@@ -112,6 +116,10 @@ class FaikoutDevice:
         self.room_sensor: str | None = options.get(CONF_ROOM_SENSOR) or None
         self.cfg = build_demand_config(entry.options)
 
+        self.revk_id: str | None = data.get(CONF_REVK_ID)
+        # Registry id of the firmware's own MQTT device, if there is one.
+        self._firmware_device_id: str | None = None
+
         self.status: dict[str, Any] = {}
         self.available = False
 
@@ -132,8 +140,12 @@ class FaikoutDevice:
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Device registry entry."""
-        return DeviceInfo(
+        """Own device, shown as connected via the firmware's MQTT device.
+
+        Home Assistant does not let two integrations share one device, so
+        "connected via" is the closest link available.
+        """
+        info = DeviceInfo(
             identifiers={(DOMAIN, self.device_id)},
             name=self.name,
             manufacturer="RevK",
@@ -141,6 +153,60 @@ class FaikoutDevice:
             serial_number=self.device_id,
             configuration_url=f"http://{self.host}/",
         )
+        if self._firmware_device_id:
+            if "via_device_id" in DeviceInfo.__annotations__:
+                info["via_device_id"] = self._firmware_device_id
+            else:  # Home Assistant before via_device_id existed
+                info["via_device"] = ("mqtt", self.revk_id or "")
+        return info
+
+    async def async_link_firmware_device(self) -> None:
+        """Find the device the Faikout firmware created via MQTT discovery.
+
+        The firmware registers its device with identifier ("mqtt", chip ID).
+        The chip ID is read once from the retained state message and stored.
+        """
+        if not self.revk_id:
+            self.revk_id = await self._async_read_revk_id()
+            if self.revk_id:
+                self.hass.config_entries.async_update_entry(
+                    self.entry, data={**self.entry.data, CONF_REVK_ID: self.revk_id}
+                )
+        if not self.revk_id:
+            _LOGGER.info("%s: chip ID unknown, not linking to the Faikout device", self.name)
+            return
+        firmware_device = dr.async_get(self.hass).async_get_device(
+            identifiers={("mqtt", self.revk_id)}
+        )
+        if firmware_device is None:
+            _LOGGER.info(
+                "%s: no Faikout MQTT device %s found (HA discovery off?)",
+                self.name,
+                self.revk_id,
+            )
+            return
+        self._firmware_device_id = firmware_device.id
+
+    async def _async_read_revk_id(self) -> str | None:
+        found: asyncio.Future[str] = self.hass.loop.create_future()
+
+        @callback
+        def on_state(msg: mqtt.ReceiveMessage) -> None:
+            try:
+                rid = json.loads(msg.payload).get("id")
+            except (TypeError, ValueError, AttributeError):
+                return
+            if isinstance(rid, str) and rid and not found.done():
+                found.set_result(rid)
+
+        unsub = await mqtt.async_subscribe(self.hass, self.topics.state, on_state)
+        try:
+            async with asyncio.timeout(REVK_ID_TIMEOUT):
+                return await found
+        except TimeoutError:
+            return None
+        finally:
+            unsub()
 
     # ------------------------------------------------------------------ setup
 

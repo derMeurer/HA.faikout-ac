@@ -11,6 +11,7 @@ DOMAIN = "faikout_ac"
 CONF_DEVICE_ID = "device_id"
 CONF_APP_NAME = "app_name"
 CONF_TOPICS = "topics"
+CONF_REVK_ID = "revk_id"  # chip ID, used by the firmware for its HA device
 
 # Options
 CONF_GROUP = "group"
@@ -60,3 +61,4 @@ MODE_HEAT = "H"
 
 MIN_RUN_INTERVAL = 60  # seconds between two calculations
 FALLBACK_INTERVAL = timedelta(seconds=180)
+REVK_ID_TIMEOUT = 10  # seconds to wait for the retained state message

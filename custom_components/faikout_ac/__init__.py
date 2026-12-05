@@ -22,6 +22,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FaikoutConfigEntry) -> b
 
     device = FaikoutDevice(hass, entry)
     entry.runtime_data = device
+    await device.async_link_firmware_device()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await device.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_reload))

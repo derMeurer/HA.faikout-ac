@@ -4,6 +4,7 @@ Needs: pip install pytest-homeassistant-custom-component paho-mqtt
 Run from the repo root:  pytest tests
 """
 
+import asyncio
 import json
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from pytest_homeassistant_custom_component.common import (
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.faikout_ac.const import DOMAIN
 from custom_components.faikout_ac.discovery import DeviceInfo, TopicConfig
@@ -38,7 +40,10 @@ STATUS = {"power": True, "mode": "H", "outside": 5, "env": 21.0, "autot": 21.0, 
 
 @pytest.fixture(autouse=True)
 def no_throttle():
-    with patch("custom_components.faikout_ac.controller.MIN_RUN_INTERVAL", 0):
+    with (
+        patch("custom_components.faikout_ac.controller.MIN_RUN_INTERVAL", 0),
+        patch("custom_components.faikout_ac.controller.REVK_ID_TIMEOUT", 0.05),
+    ):
         yield
 
 
@@ -230,3 +235,53 @@ async def test_discovery_errors(hass, mqtt_mock, aioclient_mock) -> None:
     aioclient_mock.get("http://192.0.2.11/revk-settings?_page=0", exc=TimeoutError)
     result = await _user_flow(hass, "192.0.2.11")
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+def _firmware_device(hass: HomeAssistant, chip_id: str = "AABBCCDDEEFF"):
+    """The device the Faikout firmware creates via MQTT discovery."""
+    mqtt_entry = MockConfigEntry(domain="mqtt")
+    mqtt_entry.add_to_hass(hass)
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=mqtt_entry.entry_id,
+        identifiers={("mqtt", chip_id)},
+        name="Wohnzimmer",
+        manufacturer="RevK",
+    )
+
+
+async def test_device_connected_via_firmware_device(hass, mqtt_mock) -> None:
+    fw = _firmware_device(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={**DATA, "revk_id": "AABBCCDDEEFF"}, unique_id="ABC123"
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ent = er.async_get(hass).async_get("switch.wohnzimmer_demand_control")
+    device = dr.async_get(hass).async_get(ent.device_id)
+    assert (DOMAIN, "ABC123") in device.identifiers
+    assert device.via_device_id == fw.id
+
+
+async def test_chip_id_read_from_state_message(hass, mqtt_mock) -> None:
+    fw = _firmware_device(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id="ABC123")
+    entry.add_to_hass(hass)
+    with patch("custom_components.faikout_ac.controller.REVK_ID_TIMEOUT", 5):
+        setup = hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        async_fire_mqtt_message(hass, "state/ABC123", '{"id":"AABBCCDDEEFF","up":true}')
+        assert await setup
+    await hass.async_block_till_done()
+    assert entry.data["revk_id"] == "AABBCCDDEEFF"
+    ent = er.async_get(hass).async_get("switch.wohnzimmer_demand_control")
+    assert dr.async_get(hass).async_get(ent.device_id).via_device_id == fw.id
+
+
+async def test_own_device_without_firmware_device(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    ent = er.async_get(hass).async_get("switch.wohnzimmer_demand_control")
+    device = dr.async_get(hass).async_get(ent.device_id)
+    assert (DOMAIN, "ABC123") in device.identifiers

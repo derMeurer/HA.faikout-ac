@@ -63,6 +63,11 @@ class Topics:
         """Topic the device publishes its JSON status on."""
         return self._make(self._cfg.topicstate, "status")
 
+    @property
+    def state(self) -> str:
+        """Retained state topic; its JSON carries the chip ID as "id"."""
+        return self._make(self._cfg.topicstate, None)
+
     def command(self, field: str) -> str:
         """Command topic for a field, e.g. demand, mode, fan."""
         return self._make(self._cfg.topiccommand, field)
