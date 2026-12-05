@@ -51,7 +51,8 @@ DEFAULT_OPTIONS: dict[str, object] = {
 
 # Status JSON keys of the Faikout device
 STATUS_OUTDOOR = "outside"
-STATUS_ROOM = "env"
+STATUS_ROOM = "env"  # external room temperature, if one is sent
+STATUS_HOME = "home"  # the unit's own room sensor
 STATUS_POWER = "power"
 STATUS_MODE = "mode"
 STATUS_AUTOT = "autot"

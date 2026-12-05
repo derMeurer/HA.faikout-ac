@@ -51,7 +51,7 @@
         "data_description": {
           "group": "Innengeräte an derselben Außeneinheit. Der Bedarf jedes Geräts fällt nie unter den höchsten Mindestbedarf der Gruppe.",
           "outdoor_sensor": "Leer lassen, um die Außentemperatur des Geräts zu verwenden.",
-          "room_sensor": "Leer lassen, um die Raumtemperatur des Geräts (env) zu verwenden.",
+          "room_sensor": "Leer lassen, um die Raumtemperatur des Geräts zu verwenden: die externe Referenz (env), falls eine gesendet wird, sonst den eigenen Fühler (home).",
           "curve": "Beispiel: -5:80, 0:75, 5:65, 10:55, 15:30",
           "boost_stages": "Beispiel: 0.3:5, 0.6:10"
         }

@@ -49,6 +49,7 @@ from .const import (
     REVK_ID_TIMEOUT,
     STATUS_AUTOR,
     STATUS_AUTOT,
+    STATUS_HOME,
     STATUS_MODE,
     STATUS_OUTDOOR,
     STATUS_POWER,
@@ -333,9 +334,14 @@ class FaikoutDevice:
     async def _run(self) -> None:
         outdoor = self._read_temp(self.outdoor_sensor, STATUS_OUTDOOR)
         room = self._read_temp(self.room_sensor, STATUS_ROOM)
-        if outdoor is None or room is None:
-            return
+        if room is None and not self.room_sensor:
+            # "env" is only reported while something sends an external room
+            # temperature; otherwise the unit regulates on its own sensor.
+            room = _num(self.status.get(STATUS_HOME))
         self.outdoor, self.room = outdoor, room
+        if outdoor is None or room is None:
+            self._notify()
+            return
 
         autot = _num(self.status.get(STATUS_AUTOT))
         autor = _num(self.status.get(STATUS_AUTOR))

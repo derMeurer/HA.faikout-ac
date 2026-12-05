@@ -285,3 +285,21 @@ async def test_own_device_without_firmware_device(hass, mqtt_mock) -> None:
     ent = er.async_get(hass).async_get("switch.wohnzimmer_demand_control")
     device = dr.async_get(hass).async_get(ent.device_id)
     assert (DOMAIN, "ABC123") in device.identifiers
+
+
+async def test_room_falls_back_to_unit_sensor(hass, mqtt_mock) -> None:
+    """Without an external reference the status has no "env", only "home"."""
+    await _setup(hass)
+    status = {k: v for k, v in STATUS.items() if k != "env"}
+    async_fire_mqtt_message(hass, "state/ABC123/status", json.dumps({**status, "home": 21.0}))
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.wohnzimmer_demand_room_temperature").state == "21.0"
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "65"
+
+
+async def test_outdoor_shown_without_room(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    async_fire_mqtt_message(hass, "state/ABC123/status", json.dumps({"outside": 4.5}))
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.wohnzimmer_demand_outdoor_temperature").state == "4.5"
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "unknown"

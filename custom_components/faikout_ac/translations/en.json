@@ -51,7 +51,7 @@
         "data_description": {
           "group": "Indoor units on the same outdoor unit. Each one's demand never drops below the highest minimum demand in its group.",
           "outdoor_sensor": "Leave empty to use the device's own outdoor reading.",
-          "room_sensor": "Leave empty to use the device's room temperature (env).",
+          "room_sensor": "Leave empty to use the device's room temperature: the external reference (env) if one is sent, otherwise the unit's own sensor (home).",
           "curve": "Example: -5:80, 0:75, 5:65, 10:55, 15:30",
           "boost_stages": "Example: 0.3:5, 0.6:10"
         }

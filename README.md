@@ -17,7 +17,7 @@ Im Heizbetrieb begrenzt die Integration die Leistung der Außeneinheit (`demand`
 - **Verzögerung:** Erhöhungen und Absenkungen werden erst nach einer einstellbaren Zeit seit der letzten Änderung gesendet
 - **Manuelle Übersteuerung:** fester Bedarfswert statt Kurve
 - **Multi-Split:** Geräte derselben Gruppe (A–E) gehen nie unter den höchsten Mindestbedarf der Gruppe
-- **Externe Sensoren:** optional beliebige Home-Assistant-Sensoren für Außen- und Raumtemperatur; sonst `outside` und `env` des Geräts
+- **Externe Sensoren:** optional beliebige Home-Assistant-Sensoren für Außen- und Raumtemperatur; sonst `outside` und `env` des Geräts; ohne `env` (keine externe Raumtemperatur gesendet) der eigene Fühler `home`
 
 Gesendet wird nur, wenn die Bedarfsregelung eingeschaltet ist und das Gerät eingeschaltet im Modus Heizen läuft. Berechnet und angezeigt wird immer.
 
