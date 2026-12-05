@@ -70,11 +70,41 @@
       },
       "demand_override": {
         "name": "Bedarf manuell"
+      },
+      "boost_enabled": {
+        "name": "Boost"
+      },
+      "taper_enabled": {
+        "name": "Taper"
+      },
+      "guard_enabled": {
+        "name": "Guard"
       }
     },
     "number": {
       "demand_override_value": {
         "name": "Manueller Bedarfswert"
+      },
+      "min_demand": {
+        "name": "Mindestbedarf"
+      },
+      "max_demand": {
+        "name": "Höchstbedarf"
+      },
+      "taper_max": {
+        "name": "Maximale Absenkung"
+      },
+      "heatback_normal": {
+        "name": "Heatback normal"
+      },
+      "heatback_guard": {
+        "name": "Heatback Guard"
+      },
+      "delay_increase": {
+        "name": "Verzögerung Erhöhen"
+      },
+      "delay_reduce": {
+        "name": "Verzögerung Absenken"
       }
     },
     "sensor": {
@@ -92,6 +122,38 @@
       "demand_guard": {
         "name": "Guard aktiv"
       }
+    },
+    "select": {
+      "group": {
+        "name": "Multi-Split-Gruppe",
+        "state": {
+          "none": "Keine",
+          "A": "A",
+          "B": "B",
+          "C": "C",
+          "D": "D",
+          "E": "E"
+        }
+      }
+    },
+    "text": {
+      "curve": {
+        "name": "Heizkurve"
+      },
+      "boost_stages": {
+        "name": "Boost-Stufen"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_pairs": {
+      "message": "Bitte Wert:Wert-Paare durch Kommas getrennt angeben, z. B. -5:80, 0:75."
+    },
+    "curve_too_short": {
+      "message": "Die Heizkurve braucht mindestens 2 Punkte."
+    },
+    "min_above_max": {
+      "message": "Der Mindestbedarf darf nicht über dem Höchstbedarf liegen."
     }
   }
 }

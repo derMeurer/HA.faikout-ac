@@ -294,3 +294,167 @@ views:
         name: RAUM2
       - entity: sensor.geraet3_verwendete_raumtemperatur
         name: RAUM3
+- title: Einstellungen
+  path: einstellungen
+  icon: mdi:tune-variant
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    column_span: 3
+    cards:
+    - type: markdown
+      content: |-
+        **Gruppe:** alle Innengeräte an derselben Außeneinheit gleich (z. B. A), Einzelgeräte „Keine“.
+        **Heizkurve:** Außentemperatur:Bedarf, z. B. `-5:80, 0:75, 5:65, 10:55, 15:30`.
+        **Boost:** erhöht den Bedarf, wenn der Raum unter dem Sollwert liegt. Stufen: K unter Soll:+%, z. B. `0.3:5, 0.6:10`.
+        **Taper:** senkt den Bedarf, wenn der Raum knapp über dem Sollwert liegt, höchstens um *Maximale Absenkung*.
+        **Guard:** ab Sollwert + Hysterese + 0,1 K wird *Heatback Guard* statt *Heatback normal* gesetzt.
+        **Verzögerung:** so lange wird eine Erhöhung bzw. Absenkung seit der letzten Änderung zurückgehalten.
+        Änderungen wirken sofort. Die Temperatursensoren stellst du unter Einstellungen → Geräte & Dienste → Faikout AC → Konfigurieren ein.
+      grid_options:
+        columns: full
+  - type: grid
+    cards:
+    - type: heading
+      heading: RAUM1
+      icon: mdi:tune-variant
+    - type: entities
+      show_header_toggle: false
+      grid_options:
+        columns: full
+      entities:
+      - entity: switch.geraet1_bedarfsregelung
+        name: Bedarfsregelung
+      - entity: select.geraet1_multi_split_gruppe
+        name: Multi-Split-Gruppe
+      - type: section
+        label: Heizkurve
+      - entity: text.geraet1_heizkurve
+        name: Außen-°C:Bedarf %
+      - entity: number.geraet1_mindestbedarf
+        name: Mindestbedarf
+      - entity: number.geraet1_hochstbedarf
+        name: Höchstbedarf
+      - type: section
+        label: Boost
+      - entity: switch.geraet1_boost
+        name: Boost
+      - entity: text.geraet1_boost_stufen
+        name: Stufen (K:+%)
+      - type: section
+        label: Taper
+      - entity: switch.geraet1_taper
+        name: Taper
+      - entity: number.geraet1_maximale_absenkung
+        name: Maximale Absenkung
+      - type: section
+        label: Guard
+      - entity: switch.geraet1_guard
+        name: Guard
+      - entity: number.geraet1_heatback_normal
+        name: Heatback normal
+      - entity: number.geraet1_heatback_guard
+        name: Heatback Guard
+      - type: section
+        label: Verzögerung
+      - entity: number.geraet1_verzogerung_erhohen
+        name: Beim Erhöhen
+      - entity: number.geraet1_verzogerung_absenken
+        name: Beim Absenken
+  - type: grid
+    cards:
+    - type: heading
+      heading: RAUM2
+      icon: mdi:tune-variant
+    - type: entities
+      show_header_toggle: false
+      grid_options:
+        columns: full
+      entities:
+      - entity: switch.geraet2_bedarfsregelung
+        name: Bedarfsregelung
+      - entity: select.geraet2_multi_split_gruppe
+        name: Multi-Split-Gruppe
+      - type: section
+        label: Heizkurve
+      - entity: text.geraet2_heizkurve
+        name: Außen-°C:Bedarf %
+      - entity: number.geraet2_mindestbedarf
+        name: Mindestbedarf
+      - entity: number.geraet2_hochstbedarf
+        name: Höchstbedarf
+      - type: section
+        label: Boost
+      - entity: switch.geraet2_boost
+        name: Boost
+      - entity: text.geraet2_boost_stufen
+        name: Stufen (K:+%)
+      - type: section
+        label: Taper
+      - entity: switch.geraet2_taper
+        name: Taper
+      - entity: number.geraet2_maximale_absenkung
+        name: Maximale Absenkung
+      - type: section
+        label: Guard
+      - entity: switch.geraet2_guard
+        name: Guard
+      - entity: number.geraet2_heatback_normal
+        name: Heatback normal
+      - entity: number.geraet2_heatback_guard
+        name: Heatback Guard
+      - type: section
+        label: Verzögerung
+      - entity: number.geraet2_verzogerung_erhohen
+        name: Beim Erhöhen
+      - entity: number.geraet2_verzogerung_absenken
+        name: Beim Absenken
+  - type: grid
+    cards:
+    - type: heading
+      heading: RAUM3
+      icon: mdi:tune-variant
+    - type: entities
+      show_header_toggle: false
+      grid_options:
+        columns: full
+      entities:
+      - entity: switch.geraet3_bedarfsregelung
+        name: Bedarfsregelung
+      - entity: select.geraet3_multi_split_gruppe
+        name: Multi-Split-Gruppe
+      - type: section
+        label: Heizkurve
+      - entity: text.geraet3_heizkurve
+        name: Außen-°C:Bedarf %
+      - entity: number.geraet3_mindestbedarf
+        name: Mindestbedarf
+      - entity: number.geraet3_hochstbedarf
+        name: Höchstbedarf
+      - type: section
+        label: Boost
+      - entity: switch.geraet3_boost
+        name: Boost
+      - entity: text.geraet3_boost_stufen
+        name: Stufen (K:+%)
+      - type: section
+        label: Taper
+      - entity: switch.geraet3_taper
+        name: Taper
+      - entity: number.geraet3_maximale_absenkung
+        name: Maximale Absenkung
+      - type: section
+        label: Guard
+      - entity: switch.geraet3_guard
+        name: Guard
+      - entity: number.geraet3_heatback_normal
+        name: Heatback normal
+      - entity: number.geraet3_heatback_guard
+        name: Heatback Guard
+      - type: section
+        label: Verzögerung
+      - entity: number.geraet3_verzogerung_erhohen
+        name: Beim Erhöhen
+      - entity: number.geraet3_verzogerung_absenken
+        name: Beim Absenken

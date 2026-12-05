@@ -349,3 +349,83 @@ async def test_heat_cool_uses_detail_mode(hass, mqtt_mock) -> None:
     assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
     await _status(hass, mode="H")
     assert any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+
+async def test_settings_entities_apply_live(hass, mqtt_mock) -> None:
+    entry = await _setup(hass)
+    device = entry.runtime_data
+    await _status(hass)
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "65"
+
+    # Heating curve as text: raise demand at 5 °C
+    await hass.services.async_call(
+        "text", "set_value",
+        {"entity_id": "text.wohnzimmer_heating_curve", "value": "-5:90; 5:80 , 15:40"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert entry.options["curve"] == "-5:90, 5:80, 15:40"
+    assert entry.runtime_data is device  # applied live, no reload
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "80"
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.wohnzimmer_maximum_demand", "value": 70},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "70"
+
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.wohnzimmer_multi_split_group", "option": "B"}, blocking=True,
+    )
+    assert entry.options["group"] == "B" and device.group == "B"
+    assert entry.runtime_data is device
+
+
+async def test_settings_validation(hass, mqtt_mock) -> None:
+    from homeassistant.exceptions import ServiceValidationError
+
+    entry = await _setup(hass)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "text", "set_value", {"entity_id": "text.wohnzimmer_heating_curve", "value": "5-80"},
+            blocking=True,
+        )
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "text", "set_value", {"entity_id": "text.wohnzimmer_heating_curve", "value": "5:80"},
+            blocking=True,
+        )
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": "number.wohnzimmer_minimum_demand", "value": 100},
+            blocking=True,
+        )
+    assert "curve" not in entry.options and "min_demand" not in entry.options
+
+
+async def test_guard_switch_off_resets_heatback(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    await _status(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _status(hass, env=21.4)
+    assert hass.states.get("binary_sensor.wohnzimmer_demand_guard").state == "on"
+    mqtt_mock.async_publish.reset_mock()
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.wohnzimmer_guard"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert ("setting/ABC123/heatback", "3") in _published(mqtt_mock)
+    assert hass.states.get("binary_sensor.wohnzimmer_demand_guard").state == "off"
+
+
+async def test_options_flow_still_reloads(hass, mqtt_mock) -> None:
+    """Changing sensors in the options flow still reloads the entry."""
+    entry = await _setup(hass)
+    device = entry.runtime_data
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "room_sensor": "sensor.x"})
+    await hass.async_block_till_done()
+    assert entry.runtime_data is not device

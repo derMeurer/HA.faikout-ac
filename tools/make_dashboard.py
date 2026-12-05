@@ -34,6 +34,19 @@ SUFFIXES = {
         "control": "bedarfsregelung",
         "override": "bedarf_manuell",
         "override_value": "manueller_bedarfswert",
+        "group": "multi_split_gruppe",
+        "curve": "heizkurve",
+        "min": "mindestbedarf",
+        "max": "hochstbedarf",
+        "boost_on": "boost",
+        "boost_stages": "boost_stufen",
+        "taper_on": "taper",
+        "taper_max": "maximale_absenkung",
+        "guard_on": "guard",
+        "heatback_normal": "heatback_normal",
+        "heatback_guard": "heatback_guard",
+        "delay_up": "verzogerung_erhohen",
+        "delay_down": "verzogerung_absenken",
     },
     "en": {
         "calc": "calculated_demand",
@@ -43,6 +56,19 @@ SUFFIXES = {
         "control": "demand_control",
         "override": "demand_override",
         "override_value": "demand_override_value",
+        "group": "multi_split_group",
+        "curve": "heating_curve",
+        "min": "minimum_demand",
+        "max": "maximum_demand",
+        "boost_on": "boost",
+        "boost_stages": "boost_stages",
+        "taper_on": "taper",
+        "taper_max": "maximum_taper",
+        "guard_on": "guard",
+        "heatback_normal": "heatback_normal",
+        "heatback_guard": "heatback_guard",
+        "delay_up": "delay_increase",
+        "delay_down": "delay_reduce",
     },
 }
 
@@ -210,6 +236,76 @@ def history_section(rooms: list[tuple[str, str, str]], s: dict[str, str]) -> dic
     }
 
 
+SETTINGS_HELP = """\
+**Gruppe:** alle Innengeräte an derselben Außeneinheit gleich (z. B. A), Einzelgeräte „Keine“.
+**Heizkurve:** Außentemperatur:Bedarf, z. B. `-5:80, 0:75, 5:65, 10:55, 15:30`.
+**Boost:** erhöht den Bedarf, wenn der Raum unter dem Sollwert liegt. Stufen: K unter Soll:+%, z. B. `0.3:5, 0.6:10`.
+**Taper:** senkt den Bedarf, wenn der Raum knapp über dem Sollwert liegt, höchstens um *Maximale Absenkung*.
+**Guard:** ab Sollwert + Hysterese + 0,1 K wird *Heatback Guard* statt *Heatback normal* gesetzt.
+**Verzögerung:** so lange wird eine Erhöhung bzw. Absenkung seit der letzten Änderung zurückgehalten.
+Änderungen wirken sofort. Die Temperatursensoren stellst du unter Einstellungen → Geräte & Dienste → Faikout AC → Konfigurieren ein."""
+
+
+def settings_section(title: str, slug: str, s: dict[str, str]) -> dict:
+    """All demand control settings of one indoor unit."""
+
+    def row(domain: str, key: str, name: str) -> dict:
+        return {"entity": f"{domain}.{slug}_{s[key]}", "name": name}
+
+    def divider(label: str) -> dict:
+        return {"type": "section", "label": label}
+
+    return {
+        "type": "grid",
+        "cards": [
+            {"type": "heading", "heading": title, "icon": "mdi:tune-variant"},
+            {
+                "type": "entities",
+                "show_header_toggle": False,
+                "grid_options": {"columns": "full"},
+                "entities": [
+                    row("switch", "control", "Bedarfsregelung"),
+                    row("select", "group", "Multi-Split-Gruppe"),
+                    divider("Heizkurve"),
+                    row("text", "curve", "Außen-°C:Bedarf %"),
+                    row("number", "min", "Mindestbedarf"),
+                    row("number", "max", "Höchstbedarf"),
+                    divider("Boost"),
+                    row("switch", "boost_on", "Boost"),
+                    row("text", "boost_stages", "Stufen (K:+%)"),
+                    divider("Taper"),
+                    row("switch", "taper_on", "Taper"),
+                    row("number", "taper_max", "Maximale Absenkung"),
+                    divider("Guard"),
+                    row("switch", "guard_on", "Guard"),
+                    row("number", "heatback_normal", "Heatback normal"),
+                    row("number", "heatback_guard", "Heatback Guard"),
+                    divider("Verzögerung"),
+                    row("number", "delay_up", "Beim Erhöhen"),
+                    row("number", "delay_down", "Beim Absenken"),
+                ],
+            },
+        ],
+    }
+
+
+def settings_view(rooms: list[tuple[str, str, str]], s: dict[str, str]) -> dict:
+    """Second view: settings, one column per indoor unit."""
+    help_section = {
+        "type": "grid",
+        "column_span": 3,
+        "cards": [{"type": "markdown", "content": SETTINGS_HELP, "grid_options": {"columns": "full"}}],
+    }
+    return {
+        "title": "Einstellungen",
+        "path": "einstellungen",
+        "icon": "mdi:tune-variant",
+        "type": "sections",
+        "max_columns": 3,
+        "sections": [help_section] + [settings_section(t, slug, s) for t, slug, _ in rooms],
+    }
+
+
 def build(rooms: list[tuple[str, str, str]], s: dict[str, str]) -> dict:
     """Whole dashboard."""
     sections = [outdoor_card(rooms, s)]
@@ -225,7 +321,8 @@ def build(rooms: list[tuple[str, str, str]], s: dict[str, str]) -> dict:
                 "type": "sections",
                 "max_columns": 3,
                 "sections": sections,
-            }
+            },
+            settings_view(rooms, s),
         ],
     }
 

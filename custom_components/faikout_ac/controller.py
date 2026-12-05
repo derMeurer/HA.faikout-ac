@@ -139,6 +139,7 @@ class FaikoutDevice:
         self.outdoor: float | None = None
         self.room: float | None = None
 
+        self._skip_reload = False
         self._limiter = DemandRateLimiter()
         self._last_run = 0.0
         self._running = False
@@ -299,6 +300,39 @@ class FaikoutDevice:
         self.hass.async_create_task(self.async_run(), eager_start=True)
 
     # ---------------------------------------------------- entity-driven changes
+
+    # ------------------------------------------------------- live settings
+
+    def option(self, key: str) -> Any:
+        """Current value of a demand control setting."""
+        return {**DEFAULT_OPTIONS, **self.entry.options}.get(key)
+
+    async def async_set_option(self, key: str, value: Any) -> None:
+        """Change one setting from an entity, without reloading the entry.
+
+        Raises ValueError if the resulting settings are invalid.
+        """
+        options = {**DEFAULT_OPTIONS, **self.entry.options, key: value}
+        cfg = build_demand_config(options)
+        if len(cfg.curve) < 2:
+            raise ValueError("curve_too_short")
+        if cfg.min_demand > cfg.max_demand:
+            raise ValueError("min_above_max")
+        guard_was_enabled = self.cfg.guard_enabled
+        self.cfg = cfg
+        self.group = str(options.get(CONF_GROUP) or "")
+        self._skip_reload = True
+        self.hass.config_entries.async_update_entry(self.entry, options=options)
+        if guard_was_enabled and not cfg.guard_enabled and self.guard_active:
+            self.guard_active = False
+            await self._publish_setting("heatback", cfg.heatback_normal)
+        self._notify()
+        self._schedule_run(force=True)
+
+    def consume_skip_reload(self) -> bool:
+        """True once after a live settings change (no reload needed)."""
+        skip, self._skip_reload = self._skip_reload, False
+        return skip
 
     async def async_set_demand_enabled(self, enabled: bool) -> None:
         """Switch demand control on/off."""

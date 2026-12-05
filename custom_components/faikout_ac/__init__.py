@@ -10,7 +10,14 @@ from homeassistant.exceptions import ConfigEntryNotReady
 
 from .controller import FaikoutDevice
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.TEXT,
+]
 
 type FaikoutConfigEntry = ConfigEntry[FaikoutDevice]
 
@@ -36,4 +43,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FaikoutConfigEntry) -> 
 
 
 async def _async_reload(hass: HomeAssistant, entry: FaikoutConfigEntry) -> None:
+    # Settings changed from the dashboard are already applied live.
+    if entry.runtime_data.consume_skip_reload():
+        return
     await hass.config_entries.async_reload(entry.entry_id)

@@ -70,11 +70,41 @@
       },
       "demand_override": {
         "name": "Demand override"
+      },
+      "boost_enabled": {
+        "name": "Boost"
+      },
+      "taper_enabled": {
+        "name": "Taper"
+      },
+      "guard_enabled": {
+        "name": "Guard"
       }
     },
     "number": {
       "demand_override_value": {
         "name": "Demand override value"
+      },
+      "min_demand": {
+        "name": "Minimum demand"
+      },
+      "max_demand": {
+        "name": "Maximum demand"
+      },
+      "taper_max": {
+        "name": "Maximum taper"
+      },
+      "heatback_normal": {
+        "name": "Heatback normal"
+      },
+      "heatback_guard": {
+        "name": "Heatback guard"
+      },
+      "delay_increase": {
+        "name": "Delay increase"
+      },
+      "delay_reduce": {
+        "name": "Delay reduce"
       }
     },
     "sensor": {
@@ -92,6 +122,38 @@
       "demand_guard": {
         "name": "Demand guard"
       }
+    },
+    "select": {
+      "group": {
+        "name": "Multi-split group",
+        "state": {
+          "none": "None",
+          "A": "A",
+          "B": "B",
+          "C": "C",
+          "D": "D",
+          "E": "E"
+        }
+      }
+    },
+    "text": {
+      "curve": {
+        "name": "Heating curve"
+      },
+      "boost_stages": {
+        "name": "Boost stages"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_pairs": {
+      "message": "Use value:value pairs separated by commas, e.g. -5:80, 0:75."
+    },
+    "curve_too_short": {
+      "message": "The heating curve needs at least 2 points."
+    },
+    "min_above_max": {
+      "message": "Minimum demand must not be above maximum demand."
     }
   }
 }

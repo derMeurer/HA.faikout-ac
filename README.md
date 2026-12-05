@@ -36,6 +36,20 @@ Home Assistant bildet die Entitäts-IDs in der Sprache der Instanz. `<name>` ist
 | `sensor.<name>_verwendete_raumtemperatur` | `sensor.<name>_demand_room_temperature` | Verwendete Raumtemperatur |
 | `binary_sensor.<name>_guard_aktiv` | `binary_sensor.<name>_demand_guard` | Guard aktiv |
 
+**Einstellungen als Entitäten** (Kategorie *Konfiguration*, im Dashboard änderbar, wirken sofort):
+
+| Deutsch | Englisch | Einstellung |
+|---|---|---|
+| `select.<name>_multi_split_gruppe` | `select.<name>_multi_split_group` | Multi-Split-Gruppe (Keine, A–E) |
+| `text.<name>_heizkurve` | `text.<name>_heating_curve` | Heizkurve `Außen-°C:Bedarf %` |
+| `number.<name>_mindestbedarf` / `_hochstbedarf` | `number.<name>_minimum_demand` / `_maximum_demand` | Mindest-/Höchstbedarf |
+| `switch.<name>_boost`, `text.<name>_boost_stufen` | `switch.<name>_boost`, `text.<name>_boost_stages` | Boost ein/aus, Stufen `K:+%` |
+| `switch.<name>_taper`, `number.<name>_maximale_absenkung` | `switch.<name>_taper`, `number.<name>_maximum_taper` | Taper ein/aus, maximale Absenkung |
+| `switch.<name>_guard`, `number.<name>_heatback_normal` / `_heatback_guard` | `switch.<name>_guard`, `number.<name>_heatback_normal` / `_heatback_guard` | Guard ein/aus, Heatback-Werte |
+| `number.<name>_verzogerung_erhohen` / `_absenken` | `number.<name>_delay_increase` / `_delay_reduce` | Verzögerungen |
+
+Dieselben Einstellungen stehen auch unter **Konfigurieren**; beide Wege zeigen immer denselben Stand. Nur die Temperatursensoren werden ausschließlich dort gewählt.
+
 Das Gerät wird als „verbunden über“ mit dem Gerät verknüpft, das die Faikout-Firmware selbst per MQTT anlegt.
 
 ## Voraussetzungen
@@ -108,6 +122,7 @@ Inhalt:
 - **Außengerät (Multi-Split):** Tabelle aller Innengeräte mit Betrieb, berechnetem Bedarf und Bedarf am Gerät; markiert das Gerät, dessen Wert am Außengerät wirksam ist
 - **Eine Spalte pro Innengerät:** Klima-Steuerung, Bedarf am Gerät, Leistung, berechneter Bedarf, Guard, Temperaturen, Schalter und Berechnung (Basis, Boost, Taper, Gruppen-Minimum)
 - **Verläufe über 24 Stunden:** Bedarf, Leistungsaufnahme, Temperaturen
+- **Zweite Ansicht „Einstellungen“:** alle Einstellungen der Bedarfsregelung pro Innengerät mit kurzer Erklärung
 
 ### Vorlage einsetzen
 
