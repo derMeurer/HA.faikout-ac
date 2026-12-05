@@ -134,14 +134,14 @@ async def test_guard_and_override(hass, mqtt_mock) -> None:
     await hass.services.async_call(
         "number",
         "set_value",
-        {"entity_id": "number.wohnzimmer_demand_override_value", "value": 42},
+        {"entity_id": "number.wohnzimmer_demand_override_value", "value": 45},
         blocking=True,
     )
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_override"}, blocking=True
     )
     await hass.async_block_till_done()
-    assert ("command/ABC123/demand", "42") in _published(mqtt_mock)
+    assert ("command/ABC123/demand", "45") in _published(mqtt_mock)
 
 
 async def test_external_sensors_and_group(hass, mqtt_mock) -> None:

@@ -62,6 +62,7 @@ from .demand import (
     calculate_demand,
     guard_transition,
     parse_pairs,
+    to_demand_step,
 )
 from .discovery import TopicConfig, Topics
 
@@ -381,7 +382,7 @@ class FaikoutDevice:
             return
 
         if self.override_active:
-            await self._send_demand(round(self.override_value))
+            await self._send_demand(to_demand_step(self.override_value))
             return
 
         now = time.monotonic()

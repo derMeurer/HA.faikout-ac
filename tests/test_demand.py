@@ -58,7 +58,7 @@ class CalculateTest(unittest.TestCase):
         # threshold = 21 + 0.3 + 0.1 = 21.4; room 21.2 → half of 15
         r = demand.calculate_demand(self.cfg, 5, 21.2, 21.0, 0.3)
         self.assertAlmostEqual(r.taper, 7.5)
-        self.assertEqual(r.demand, round(65 - 7.5))
+        self.assertEqual(r.demand, 60)  # 57.5 rounded to the 5 % step
 
     def test_taper_uses_default_autor(self):
         r = demand.calculate_demand(self.cfg, 5, 21.2, 21.0, None)
@@ -78,6 +78,30 @@ class CalculateTest(unittest.TestCase):
         self.cfg.curve = [(0, 50)]
         with self.assertRaises(ValueError):
             demand.calculate_demand(self.cfg, 5, 21, 21, 0.3)
+
+
+class DemandStepTest(unittest.TestCase):
+    def test_nearest_step_half_up(self):
+        f = demand.to_demand_step
+        self.assertEqual([f(v) for v in (72.4, 72.5, 74, 69, 57.5, 30, 100)], [70, 75, 75, 70, 60, 30, 100])
+
+    def test_stays_within_limits(self):
+        f = demand.to_demand_step
+        self.assertEqual(f(10), 30)
+        self.assertEqual(f(120), 100)
+        self.assertEqual(f(31, 32, 95), 35)  # min 32 → lowest allowed step is 35
+        self.assertEqual(f(96, 30, 97), 95)  # max 97 → highest allowed step is 95
+
+    def test_user_case(self):
+        cfg = demand.DemandConfig()
+        # 5.5 °C outside, 1.0 K / 0.5 K below 22 °C: 64 % + 10 % / + 5 %
+        self.assertEqual(demand.calculate_demand(cfg, 5.5, 21.0, 22.0, 0.3).demand, 75)
+        self.assertEqual(demand.calculate_demand(cfg, 5.5, 21.5, 22.0, 0.3).demand, 70)
+
+    def test_group_floor_on_step(self):
+        cfg = demand.DemandConfig()
+        r = demand.calculate_demand(cfg, 20, 21, 21, 0.3, [42])
+        self.assertEqual(r.demand, 45)
 
 
 class GuardTest(unittest.TestCase):

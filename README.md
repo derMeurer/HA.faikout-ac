@@ -16,6 +16,7 @@ Im Heizbetrieb begrenzt die Integration die Leistung der Außeneinheit (`demand`
 - **Guard:** ab Sollwert + Hysterese (`autor`) + 0,1 K wird `heatback` auf einen höheren Wert gesetzt, unter dem Sollwert wieder zurück
 - **Verzögerung:** Erhöhungen und Absenkungen werden erst nach einer einstellbaren Zeit seit der letzten Änderung gesendet
 - **Manuelle Übersteuerung:** fester Bedarfswert statt Kurve
+- **5er-Schritte:** Der Bedarf wird auf 5 % gerundet (30–100 %). Die Firmware bietet nur diese Stufen an, Zwischenwerte übernimmt das Gerät nicht.
 - **Multi-Split:** Geräte derselben Gruppe (A–E) gehen nie unter den höchsten Mindestbedarf der Gruppe
 - **Externe Sensoren:** optional beliebige Home-Assistant-Sensoren für Außen- und Raumtemperatur; sonst `outside` und `env` des Geräts; ohne `env` (keine externe Raumtemperatur gesendet) der eigene Fühler `home`
 

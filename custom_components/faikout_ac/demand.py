@@ -12,6 +12,20 @@ from dataclasses import dataclass, field
 
 DEFAULT_AUTOR = 0.3
 GUARD_OFFSET = 0.1
+# The firmware offers demand only in 5 % steps from 30 to 100 (HA select,
+# web slider); values in between are not taken over by the unit.
+DEMAND_STEP = 5
+DEMAND_MIN = 30
+DEMAND_MAX = 100
+
+
+def to_demand_step(value: float, low: float = DEMAND_MIN, high: float = DEMAND_MAX) -> int:
+    """Round to the nearest 5 % step that lies within [low, high]."""
+    step = DEMAND_STEP
+    lowest = max(DEMAND_MIN, -(-int(low) // step) * step)  # low rounded up
+    highest = min(DEMAND_MAX, int(high) // step * step)  # high rounded down
+    nearest = int(value / step + 0.5) * step  # half up, not banker's rounding
+    return max(lowest, min(highest, nearest))
 
 
 @dataclass(slots=True)
@@ -102,14 +116,14 @@ def calculate_demand(
             demand = max(cfg.min_demand, demand - taper)
 
     demand = max(cfg.min_demand, min(cfg.max_demand, demand))
-    result = round(demand)
+    result = to_demand_step(demand, cfg.min_demand, cfg.max_demand)
 
     # Multi-split: never go below the highest minimum demand in the group.
     group_floor: float | None = None
     peers = list(peer_min_demands)
     if peers:
         group_floor = max(peers)
-        result = max(result, round(group_floor))
+        result = max(result, to_demand_step(group_floor, group_floor))
 
     return DemandResult(
         base=base,
