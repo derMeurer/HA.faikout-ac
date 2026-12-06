@@ -60,6 +60,7 @@ class DemandResult:
     taper: float
     group_floor: float | None
     demand: int
+    raw: float = 0.0  # before rounding to 5 % steps (for charts)
 
 
 def interpolate_curve(curve: list[tuple[float, float]], x: float) -> float:
@@ -124,6 +125,7 @@ def calculate_demand(
     if peers:
         group_floor = max(peers)
         result = max(result, to_demand_step(group_floor, group_floor))
+        demand = max(demand, group_floor)
 
     return DemandResult(
         base=base,
@@ -132,6 +134,7 @@ def calculate_demand(
         taper=taper,
         group_floor=group_floor,
         demand=result,
+        raw=demand,
     )
 
 

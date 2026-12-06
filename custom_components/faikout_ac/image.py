@@ -32,6 +32,7 @@ def chart_input(device: FaikoutDevice) -> ChartInput:
         setpoint=device.device_setpoint(),
         hysteresis=_num(device.status.get(STATUS_AUTOR)),
         demand=device.result.demand if device.result else None,
+        guard_active=device.guard_active,
         peer_min_demands=device.peer_min_demands(),
     )
 

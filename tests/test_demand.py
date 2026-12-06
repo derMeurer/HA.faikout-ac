@@ -166,3 +166,11 @@ class TopicsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_raw_demand_is_unrounded_and_taper_linear() -> None:
+    cfg = demand.DemandConfig(boost_enabled=False)
+    # 5 °C outdoor: base 65; room 0.2 K above setpoint (threshold +0.4) → taper 7.5
+    res = demand.calculate_demand(cfg, 5, 21.2, 21.0, 0.3)
+    assert abs(res.raw - 57.5) < 1e-9
+    assert res.demand == 60

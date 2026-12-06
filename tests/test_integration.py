@@ -449,11 +449,13 @@ def test_chart_svg_is_valid_and_uses_control_function() -> None:
     assert "Heizkurve" in texts
     assert "Boost +10 % (≥0,6 K)" in texts
     assert "jetzt 75 %" in texts
-    assert "Guard ab +0,4 K" in texts
+    assert "Guard an" in texts and "ab +0,4 K" in texts
+    assert "= Guard aus" in texts and "Hysterese" in texts
+    assert "Taper: linear, max −15 %" in texts
     # Without boost/guard and without operating point
     svg = render_svg(ChartInput(DemandConfig(boost_enabled=False, guard_enabled=False)))
     texts = [t.text for t in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text")]
-    assert not any(t and t.startswith("Boost") for t in texts)
+    assert not any(t and t.startswith("Boost +") for t in texts)
     assert "Sollwert unbekannt" in texts
 
 

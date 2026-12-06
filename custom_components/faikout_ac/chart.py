@@ -5,8 +5,9 @@ the control sends (including 5 % rounding, limits and the multi-split floor).
 Pure Python, no Home Assistant imports.
 
 Panel 1: demand over outdoor temperature (curve and one line per boost stage).
-Panel 2: demand at the current outdoor temperature over the room deviation
-         from the setpoint (boost steps left, taper right, guard threshold).
+Panel 2: actual vs. setpoint: boost steps left of the setpoint, linear taper
+         up to the guard threshold, guard zone (unit pauses, no line) and the
+         guard hysteresis back to the setpoint.
 """
 
 from __future__ import annotations
@@ -42,9 +43,12 @@ class ChartInput:
     hysteresis: float | None = None
     demand: int | None = None
     peer_min_demands: list[float] = field(default_factory=list)
+    guard_active: bool = False
 
 
 def _de(value: float, digits: int = 1) -> str:
+    if abs(value) < 1e-9:
+        value = 0.0
     text = f"{value:.{digits}f}".rstrip("0").rstrip(".") if digits else f"{value:.0f}"
     return text.replace(".", ",").replace("-", "−")
 
@@ -173,12 +177,12 @@ def render_svg(inp: ChartInput) -> str:
     hysteresis = inp.hysteresis if inp.hysteresis is not None else DEFAULT_AUTOR
     peers = inp.peer_min_demands
 
-    def demand_at(outdoor: float, deviation: float) -> int:
-        return calculate_demand(cfg, outdoor, setpoint + deviation, setpoint, hysteresis, peers).demand
+    def result_at(outdoor: float, deviation: float):
+        return calculate_demand(cfg, outdoor, setpoint + deviation, setpoint, hysteresis, peers)
 
     y_ticks = _ticks(0, 100, 20)
 
-    # ---- panel 1: demand over outdoor temperature
+    # ---- panel 1: demand over outdoor temperature (calculated, before 5 % rounding)
     temps = [t for t, _ in cfg.curve]
     if inp.outdoor is not None:
         temps.append(inp.outdoor)
@@ -186,7 +190,7 @@ def render_svg(inp: ChartInput) -> str:
     p1 = _Panel(0, (x_lo, x_hi), (0, 100))
     p1.axes("Bedarf über Außentemperatur", y_ticks=y_ticks,
             x_ticks=_ticks(x_lo, x_hi, 5), x_fmt=lambda x: f"{_de(x, 0)} °C",
-            x_label="Außentemperatur")
+            x_label="Außentemperatur · gesendet wird auf 5 % gerundet")
     p1.hline(cfg.max_demand, f"max {_de(cfg.max_demand, 0)} %")
     p1.hline(cfg.min_demand, f"min {_de(cfg.min_demand, 0)} %")
     xs = _sample(x_lo, x_hi, 240)
@@ -196,49 +200,89 @@ def render_svg(inp: ChartInput) -> str:
         for deviation, boost in sorted(cfg.boost_stages):
             lines.append((f"Boost +{_de(boost, 0)} % (≥{_de(deviation)} K)", deviation))
     for (label, deviation), color in zip(lines, SERIES):
-        pts = [(x, demand_at(x, -deviation)) for x in xs]
+        pts = [(x, result_at(x, -deviation).raw) for x in xs]
         p1.series(pts, color)
         legend.append((label, color, pts[-1][1]))
     _legend(p1, legend)
     if inp.outdoor is not None and inp.demand is not None:
         p1.point(inp.outdoor, inp.demand, f"jetzt {inp.demand} %")
 
-    # ---- panel 2: demand over room deviation at the current outdoor temperature
+    # ---- panel 2: boost, taper and guard over room temperature minus setpoint
     outdoor = inp.outdoor if inp.outdoor is not None else FALLBACK_OUTDOOR
     guard_at = guard_threshold(setpoint, hysteresis) - setpoint
+    guard = cfg.guard_enabled
     deviations = [s for s, _ in cfg.boost_stages] if cfg.boost_enabled else []
     d_lo = -max([0.6, *deviations]) - 0.4
-    d_hi = guard_at + 0.4
+    d_hi = guard_at + (0.6 if guard else 0.4)
     room_dev = inp.room - setpoint if inp.room is not None and inp.setpoint is not None else None
     if room_dev is not None:
         d_lo, d_hi = min(d_lo, room_dev - 0.2), max(d_hi, room_dev + 0.2)
-    ds = _sample(d_lo, d_hi, 300)
-    pts = [(d, demand_at(outdoor, d)) for d in ds]
     p2 = _Panel(PANEL_H, (d_lo, d_hi), (0, 100))
-    p2.axes(f"Bedarf bei {_de(outdoor)} °C außen über Raumabweichung", y_ticks=y_ticks,
+    p2.axes("Boost, Taper und Guard: Ist- gegen Sollwert", y_ticks=y_ticks,
             x_ticks=_ticks(d_lo, d_hi, 0.2 if d_hi - d_lo <= 3 else 0.5),
-            x_fmt=lambda x: f"{'+' if x > 0 else ''}{_de(x)}",
-            x_label="Raum − Sollwert (K)")
-    p2.vline(0, "Sollwert")
-    if cfg.guard_enabled:
-        p2.vline(
-            guard_at,
-            f"Guard ab +{_de(guard_at)} K",
-            f"heatback {_de(cfg.heatback_normal)} → {_de(cfg.heatback_guard)}",
+            x_fmt=lambda x: f"{'+' if x > 1e-9 else ''}{_de(x)}",
+            x_label=f"Raumtemperatur − Sollwert (K) · Werte bei {_de(outdoor)} °C außen")
+
+    # Where the guard is on, the unit pauses: no demand line there.
+    line_end = guard_at if guard else d_hi
+    if guard:
+        gx = p2.px(guard_at)
+        p2.parts.append(
+            f'<rect x="{gx:.1f}" y="{p2.plot_top}" width="{p2.right - gx:.1f}" '
+            f'height="{p2.bottom - p2.plot_top}" fill="{TEXT_2}" fill-opacity="0.12"/>'
         )
-    p2.series(pts, SERIES[0])
+        mid = (gx + p2.right) / 2
+        for i, line in enumerate(("Guard an:", "Gerät pausiert",
+                                  f"heatback {_de(cfg.heatback_guard)}")):
+            p2.text(mid, p2.py(24) + i * 15, line, anchor="middle",
+                    color=TEXT if i == 0 else TEXT_2)
+        # Hysteresis: once on, the guard stays on until the room is back at the setpoint
+        y = p2.py(14)
+        x0, x1 = p2.px(0), gx
+        p2.parts.append(
+            f'<path d="M{x0:.1f},{y - 4:.1f} V{y + 4:.1f} M{x0:.1f},{y:.1f} H{x1:.1f} '
+            f'M{x1:.1f},{y - 4:.1f} V{y + 4:.1f}" stroke="{TEXT_2}" stroke-width="1" fill="none"/>'
+        )
+        p2.text((x0 + x1) / 2, y - 6, "Hysterese", anchor="middle")
+        p2.vline(0, "Sollwert", "= Guard aus")
+        p2.vline(guard_at, "Guard an", f"ab +{_de(guard_at)} K")
+    else:
+        p2.vline(0, "Sollwert")
+
+    ds = [d for d in _sample(d_lo, d_hi, 300) if d < line_end] + ([line_end] if guard else [])
+    calc = [(d, result_at(outdoor, min(d, line_end - 1e-6)).raw) for d in ds]
+    sent = [(d, result_at(outdoor, min(d, line_end - 1e-6)).demand) for d in ds]
+    p2.parts.append(
+        '<path d="' + " ".join(
+            f"{'M' if i == 0 else 'L'}{p2.px(x):.1f},{p2.py(y):.1f}" for i, (x, y) in enumerate(sent)
+        ) + f'" fill="none" stroke="{TEXT_2}" stroke-width="1" stroke-dasharray="3 3"/>'
+    )
+    p2.series(calc, SERIES[0])
+
+    # Legend and notes in the right margin
+    y = p2.plot_top + 10
+    for label, color, dash, width in (("Bedarf", SERIES[0], "", 2),
+                                      ("gesendet (5er-Stufen)", TEXT_2, ' stroke-dasharray="3 3"', 1)):
+        p2.parts.append(
+            f'<line x1="{p2.right + 6}" x2="{p2.right + 18}" y1="{y - 4:.1f}" y2="{y - 4:.1f}" '
+            f'stroke="{color}" stroke-width="{width}"{dash}/>'
+        )
+        p2.text(p2.right + 22, y, label, color=TEXT)
+        y += 15
     notes = []
     if cfg.boost_enabled:
-        notes.append("links: Boost")
+        notes.append("Boost: Stufen")
     if cfg.taper_enabled:
-        notes.append("rechts: Taper")
-    _legend(p2, [("Bedarf", SERIES[0], pts[-1][1])])
-    if notes:
-        p2.text(p2.right + 6, p2.bottom - 20, ", ".join(notes))
+        notes.append(f"Taper: linear, max −{_de(cfg.taper_max, 0)} %")
     if inp.setpoint is None:
-        p2.text(p2.right + 6, p2.bottom - 4, "Sollwert unbekannt")
+        notes.append("Sollwert unbekannt")
+    for note in notes:
+        y += 6
+        p2.text(p2.right + 6, y, note)
+        y += 9
     if room_dev is not None and inp.demand is not None:
-        p2.point(room_dev, inp.demand, f"jetzt {'+' if room_dev > 0 else ''}{_de(room_dev)} K · {inp.demand} %")
+        state = "Guard aktiv" if inp.guard_active else f"{inp.demand} %"
+        p2.point(room_dev, inp.demand, f"jetzt {'+' if room_dev > 0 else ''}{_de(room_dev)} K · {state}")
 
     height = 2 * PANEL_H
     body = "\n".join(p1.parts + p2.parts)
@@ -247,4 +291,3 @@ def render_svg(inp: ChartInput) -> str:
         f'width="{WIDTH}" height="{height}" font-family="sans-serif">\n'
         f'<rect width="100%" height="100%" rx="12" fill="{SURFACE}"/>\n{body}\n</svg>\n'
     )
-

@@ -130,9 +130,9 @@ Inhalt:
 Die Integration zeichnet pro Gerät ein Bild mit zwei Diagrammen:
 
 1. **Bedarf über Außentemperatur:** Heizkurve und je eine Linie pro Boost-Stufe, Mindest- und Höchstbedarf, aktueller Arbeitspunkt
-2. **Bedarf über Raumabweichung** (Raum − Sollwert) bei der aktuellen Außentemperatur: links die Boost-Stufen, rechts Taper bis zur Guard-Schwelle, ab der `heatback` auf den Guard-Wert wechselt
+2. **Boost, Taper und Guard** (Ist- gegen Sollwert): links vom Sollwert die Boost-Stufen, rechts die lineare Absenkung (Taper) bis zur Guard-Schwelle. Ab dort ist der Bereich grau: der Guard ist an, `heatback` steht auf dem Guard-Wert und das Gerät pausiert, deshalb gibt es dort keine Linie. Die Klammer „Hysterese“ zeigt, dass der Guard erst wieder ausgeht, wenn der Raum auf den Sollwert abgekühlt ist. Das verhindert kurze Kompressorstarts bei 0,1 °C Abweichung.
 
-Jede Linie wird mit derselben Funktion berechnet, mit der geregelt wird, inklusive Rundung auf 5er-Schritte, Grenzen und Multi-Split-Untergrenze. Das Bild wird neu gezeichnet, wenn sich Einstellungen oder Arbeitspunkt ändern. Es ist ein Bild (SVG) mit dunklem Hintergrund; Werte per Mauszeiger ablesen geht nicht.
+Jede Linie wird mit derselben Funktion berechnet, mit der geregelt wird, inklusive Grenzen und Multi-Split-Untergrenze. Durchgezogen ist der berechnete Bedarf, gestrichelt der tatsächlich gesendete Wert in 5er-Schritten. Das Bild wird neu gezeichnet, wenn sich Einstellungen oder Arbeitspunkt ändern. Es ist ein Bild (SVG) mit dunklem Hintergrund; Werte per Mauszeiger ablesen geht nicht.
 
 ### Vorlage einsetzen
 
