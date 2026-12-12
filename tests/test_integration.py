@@ -345,10 +345,22 @@ async def test_heat_cool_uses_detail_mode(hass, mqtt_mock) -> None:
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
     )
-    await _ha_state(hass, mode="heat_cool")
+    await _ha_state(hass, mode="heat_cool", action="idle")
     assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+    # No detail status yet (it only comes on mode changes): ask for it.
+    assert ("command/ABC123/connect", "") in _published(mqtt_mock)
     await _status(hass, mode="H")
     assert any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+
+async def test_heat_cool_without_status_uses_action(hass, mqtt_mock) -> None:
+    """After a restart the detail status is missing: heating action is enough."""
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _ha_state(hass, mode="heat_cool", action="heating", demand=70)
+    assert ("command/ABC123/demand", "75") in _published(mqtt_mock)
 
 
 async def test_settings_entities_apply_live(hass, mqtt_mock) -> None:

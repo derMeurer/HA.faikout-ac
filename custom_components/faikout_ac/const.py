@@ -59,9 +59,12 @@ STATUS_AUTOT = "autot"
 STATUS_AUTOR = "autor"
 STATUS_DEMAND = "demand"
 MODE_HEAT = "H"
+# hvac_action values of the firmware's HA state that mean "heating"
+HEATING_ACTIONS = ("heating", "preheating", "defrosting")
 
 MIN_RUN_INTERVAL = 60  # seconds between two calculations
 FALLBACK_INTERVAL = timedelta(seconds=180)
 # Time the unit gets to take over a sent demand before it is sent again
 RESEND_INTERVAL = 120  # seconds
+STATUS_REQUEST_INTERVAL = 300  # seconds between two status requests
 REVK_ID_TIMEOUT = 10  # seconds to wait for the retained state message

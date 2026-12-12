@@ -44,6 +44,7 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
     FALLBACK_INTERVAL,
+    HEATING_ACTIONS,
     MIN_RUN_INTERVAL,
     MODE_HEAT,
     RESEND_INTERVAL,
@@ -55,6 +56,7 @@ from .const import (
     STATUS_MODE,
     STATUS_OUTDOOR,
     STATUS_POWER,
+    STATUS_REQUEST_INTERVAL,
     STATUS_ROOM,
 )
 from .demand import (
@@ -144,6 +146,7 @@ class FaikoutDevice:
         self._skip_reload = False
         self._limiter = DemandRateLimiter()
         self._last_run = 0.0
+        self._status_requested = 0.0
         self._running = False
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
@@ -399,7 +402,13 @@ class FaikoutDevice:
             if ha_mode == "heat":
                 return True
             if ha_mode == "heat_cool":  # Faikout auto control: ask the detail
-                return self.status.get(STATUS_MODE) == MODE_HEAT
+                if (mode := self.status.get(STATUS_MODE)) is not None:
+                    return mode == MODE_HEAT
+                # The detail status only comes on mode changes, so after a
+                # restart it may be missing: go by what the unit is doing
+                # and ask the firmware for its status.
+                self._request_status()
+                return self.ha_state.get("action") in HEATING_ACTIONS
             return False
         return (
             self.status.get(STATUS_POWER) in (True, 1, "1", "true")
@@ -514,6 +523,16 @@ class FaikoutDevice:
             _LOGGER.info("%s: demand → %s%%", self.name, demand)
         self._limiter.mark_sent(demand, time.monotonic())
         self._publish(self.topics.command("demand"), str(demand))
+
+    @callback
+    def _request_status(self) -> None:
+        """Ask the firmware for a status report (command "connect")."""
+        now = time.monotonic()
+        if self._status_requested and now - self._status_requested < STATUS_REQUEST_INTERVAL:
+            return
+        self._status_requested = now
+        _LOGGER.debug("%s: no detail status yet, requesting it", self.name)
+        self._publish(self.topics.command("connect"), "")
 
     async def _publish_setting(self, field: str, value: float) -> None:
         self._publish(self.topics.setting(field), _fmt(value))
