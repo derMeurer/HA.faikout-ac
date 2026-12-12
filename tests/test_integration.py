@@ -481,3 +481,26 @@ async def test_chart_image_entity(hass, mqtt_mock, hass_client) -> None:
     assert after.state != before
     resp = await client.get(after.attributes["entity_picture"])
     assert "Boost +10" not in await resp.text()
+
+
+async def test_resends_when_unit_reports_other_demand(hass, mqtt_mock) -> None:
+    """The unit does not run with the demand sent last: send it again."""
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _ha_state(hass, demand=75)
+    assert ("command/ABC123/demand", "75") in _published(mqtt_mock)
+    mqtt_mock.async_publish.reset_mock()
+
+    # Same target, unit agrees: nothing to send.
+    await _ha_state(hass, demand=75)
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+    # Unit still at 70: too soon after sending, give it time.
+    await _ha_state(hass, demand=70)
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+    with patch("custom_components.faikout_ac.controller.RESEND_INTERVAL", 0):
+        await _ha_state(hass, demand=70)
+    assert ("command/ABC123/demand", "75") in _published(mqtt_mock)

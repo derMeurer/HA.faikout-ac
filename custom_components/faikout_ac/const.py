@@ -62,4 +62,6 @@ MODE_HEAT = "H"
 
 MIN_RUN_INTERVAL = 60  # seconds between two calculations
 FALLBACK_INTERVAL = timedelta(seconds=180)
+# Time the unit gets to take over a sent demand before it is sent again
+RESEND_INTERVAL = 120  # seconds
 REVK_ID_TIMEOUT = 10  # seconds to wait for the retained state message

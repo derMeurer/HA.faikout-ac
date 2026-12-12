@@ -46,9 +46,11 @@ from .const import (
     FALLBACK_INTERVAL,
     MIN_RUN_INTERVAL,
     MODE_HEAT,
+    RESEND_INTERVAL,
     REVK_ID_TIMEOUT,
     STATUS_AUTOR,
     STATUS_AUTOT,
+    STATUS_DEMAND,
     STATUS_HOME,
     STATUS_MODE,
     STATUS_OUTDOOR,
@@ -385,6 +387,11 @@ class FaikoutDevice:
         """Faikout auto target (autot), else the target the unit reports."""
         return self._first(self.status.get(STATUS_AUTOT), self.ha_state.get("target"))
 
+    def device_demand(self) -> int | None:
+        """Demand the unit reports it is running with, if known."""
+        value = self._first(self.ha_state.get("demand"), self.status.get(STATUS_DEMAND))
+        return None if value is None else int(round(value))
+
     def device_heating(self) -> bool:
         """Unit is on and heating."""
         ha_mode = self.ha_state.get("mode")
@@ -476,7 +483,24 @@ class FaikoutDevice:
         remaining = self._limiter.remaining(self.cfg, result.demand, now)
         if remaining == 0:
             await self._send_demand(result.demand)
-        elif remaining > 0:
+        elif remaining < 0:
+            # Nothing new to send. But the unit may not run with what was
+            # sent last: a lost publish, a command it ignored, a restart of
+            # the firmware or a change from its own web page. Send again.
+            actual = self.device_demand()
+            if (
+                actual is not None
+                and actual != result.demand
+                and now - self._limiter.last_change >= RESEND_INTERVAL
+            ):
+                _LOGGER.warning(
+                    "%s: unit reports demand %s%%, expected %s%%; sending again",
+                    self.name,
+                    actual,
+                    result.demand,
+                )
+                await self._send_demand(result.demand)
+        else:
             _LOGGER.debug(
                 "%s: demand %s%% → %s%% held, %ds remaining",
                 self.name,
