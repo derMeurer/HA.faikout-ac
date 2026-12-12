@@ -445,6 +445,14 @@ class FaikoutDevice:
                 peers.append(peer)
         return peers
 
+    def device_off(self) -> bool:
+        """Unit is switched off (as far as known)."""
+        ha_mode = self.ha_state.get("mode")
+        if ha_mode is not None:
+            return ha_mode == "off"
+        power = self.status.get(STATUS_POWER)
+        return power is not None and power not in (True, 1, "1", "true")
+
     def peer_min_demands(self) -> list[float]:
         # A unit that is off or not heating does not need the outdoor unit,
         # so its minimum must not hold the others up.
@@ -508,7 +516,11 @@ class FaikoutDevice:
 
         self._notify()
 
-        if not self.demand_enabled or not heating:
+        if not self.demand_enabled:
+            return
+        if not heating:
+            if self.device_off():
+                await self._follow_group()
             return
 
         if self.override_active:
@@ -545,11 +557,52 @@ class FaikoutDevice:
                 remaining,
             )
 
+    async def _follow_group(self) -> None:
+        """Switched off: take the demand of the heating units of the group.
+
+        The outdoor unit of a multi-split also goes by the demand set on
+        indoor units that are off, so an off unit left at 70 % kept the
+        outdoor unit there while the heating unit asked for 55 %.
+        """
+        targets = [
+            peer._limiter.last_sent
+            for peer in self._group_peers()
+            if peer.demand_enabled
+            and peer.device_heating()
+            and peer._limiter.last_sent is not None
+        ]
+        if not targets:
+            return
+        target = max(targets)
+        now = time.monotonic()
+        actual = self.device_demand()
+        if self._limiter.last_sent != target:
+            _LOGGER.info("%s: off, following group demand %s%%", self.name, target)
+            await self._send_demand(target)
+        elif (
+            actual is not None
+            and actual != target
+            and now - self._limiter.last_change >= RESEND_INTERVAL
+        ):
+            _LOGGER.warning(
+                "%s: off, unit reports demand %s%%, group runs %s%%; sending again",
+                self.name,
+                actual,
+                target,
+            )
+            await self._send_demand(target)
+
     async def _send_demand(self, demand: int) -> None:
-        if self._limiter.last_sent != demand:
+        changed = self._limiter.last_sent != demand
+        if changed:
             _LOGGER.info("%s: demand → %s%%", self.name, demand)
         self._limiter.mark_sent(demand, time.monotonic())
         self._publish(self.topics.command("demand"), str(demand))
+        if changed and self.device_heating():
+            # Units of the group that are off follow this value.
+            for peer in self._group_peers():
+                if peer.device_off():
+                    peer._schedule_run(force=True)
 
     @callback
     def _request_status(self) -> None:

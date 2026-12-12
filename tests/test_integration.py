@@ -527,3 +527,40 @@ async def test_resends_when_unit_reports_other_demand(hass, mqtt_mock) -> None:
     with patch("custom_components.faikout_ac.controller.RESEND_INTERVAL", 0):
         await _ha_state(hass, demand=70)
     assert ("command/ABC123/demand", "75") in _published(mqtt_mock)
+
+
+async def test_off_unit_follows_group_demand(hass, mqtt_mock) -> None:
+    """An off unit of the group takes the demand of the heating unit."""
+    await _setup(hass, {"group": "A"})
+    peer_data = {**DATA, "device_id": "DEF456", "name": "Schlafzimmer"}
+    peer = MockConfigEntry(
+        domain=DOMAIN, data=peer_data, unique_id="DEF456", options={"group": "A"}
+    )
+    peer.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(peer.entry_id)
+    await hass.async_block_till_done()
+    for name in ("wohnzimmer", "schlafzimmer"):
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": f"switch.{name}_demand_control"}, blocking=True
+        )
+
+    # Schlafzimmer is off and still set to 70 %.
+    async_fire_mqtt_message(
+        hass, "state/DEF456", json.dumps({**HA_STATE, "power": False, "mode": "off", "demand": 70})
+    )
+    await hass.async_block_till_done()
+    assert not any(t == "command/DEF456/demand" for t, _ in _published(mqtt_mock))
+
+    # Wohnzimmer heats and sends 75 %: Schlafzimmer follows at once.
+    await _ha_state(hass, demand=70)
+    assert ("command/ABC123/demand", "75") in _published(mqtt_mock)
+    assert ("command/DEF456/demand", "75") in _published(mqtt_mock)
+
+    # Not in the same group: an off unit is left alone.
+    mqtt_mock.async_publish.reset_mock()
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.schlafzimmer_multi_split_group", "option": "none"}, blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert not any(t == "command/DEF456/demand" for t, _ in _published(mqtt_mock))
