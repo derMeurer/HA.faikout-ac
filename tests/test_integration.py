@@ -158,6 +158,10 @@ async def test_external_sensors_and_group(hass, mqtt_mock) -> None:
         "switch", "turn_on", {"entity_id": "switch.schlafzimmer_demand_control"}, blocking=True
     )
 
+    # Peer heats: its minimum counts for the group.
+    async_fire_mqtt_message(hass, "state/DEF456/status", json.dumps(STATUS))
+    await hass.async_block_till_done()
+
     await _status(hass, outside=20)
     assert hass.states.get("sensor.wohnzimmer_demand_outdoor_temperature").state == "-5.0"
     assert hass.states.get("sensor.wohnzimmer_calculated_demand").state == "80"
@@ -167,6 +171,13 @@ async def test_external_sensors_and_group(hass, mqtt_mock) -> None:
     calc = hass.states.get("sensor.wohnzimmer_calculated_demand")
     assert calc.state == "50"  # curve gives 30, group peer floor is 50
     assert calc.attributes["group_floor"] == 50
+
+    # Peer switched off: it no longer holds the group up.
+    async_fire_mqtt_message(hass, "state/DEF456/status", json.dumps({**STATUS, "power": False}))
+    await hass.async_block_till_done()
+    calc = hass.states.get("sensor.wohnzimmer_calculated_demand")
+    assert calc.state == "30"
+    assert calc.attributes["group_floor"] is None
 
 
 async def test_options_flow_validation(hass, mqtt_mock) -> None:

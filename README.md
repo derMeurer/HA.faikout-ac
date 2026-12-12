@@ -109,7 +109,7 @@ Bei jedem Gerät den Schalter **Bedarfsregelung** einschalten. Gesendet wird nur
 
 - Jedes Innengerät berechnet seinen Bedarf **selbst**, aus eigener Raumtemperatur und eigenem Sollwert.
 - Die Außeneinheit richtet sich nach dem **höchsten Bedarf** der Innengeräte, die gerade heizen.
-- Innerhalb einer Gruppe geht kein Gerät unter den **höchsten Mindestbedarf** der Gruppe (Attribut `group_floor` des Sensors *Berechneter Bedarf*). So drosselt ein Gerät mit wenig Bedarf die Außeneinheit nicht, während ein anderes noch Leistung braucht.
+- Innerhalb einer Gruppe geht kein Gerät unter den **höchsten Mindestbedarf** der gerade heizenden Geräte der Gruppe (ausgeschaltete zählen nicht) (Attribut `group_floor` des Sensors *Berechneter Bedarf*). So drosselt ein Gerät mit wenig Bedarf die Außeneinheit nicht, während ein anderes noch Leistung braucht.
 
 ### Später ändern
 

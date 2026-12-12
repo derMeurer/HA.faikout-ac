@@ -147,6 +147,7 @@ class FaikoutDevice:
         self._limiter = DemandRateLimiter()
         self._last_run = 0.0
         self._status_requested = 0.0
+        self._was_heating = False
         self._running = False
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
@@ -275,6 +276,7 @@ class FaikoutDevice:
         self.available = True
         self._notify()
         self._schedule_run()
+        self._check_heating_change()
 
     @callback
     def _on_ha_state(self, msg: mqtt.ReceiveMessage) -> None:
@@ -287,6 +289,18 @@ class FaikoutDevice:
         self.ha_state = payload
         self.available = True
         self._schedule_run()
+        self._check_heating_change()
+
+    @callback
+    def _check_heating_change(self) -> None:
+        """When this unit starts or stops heating, the group floor of its
+        peers changes: let them recalculate now."""
+        heating = self.device_heating()
+        if heating == self._was_heating:
+            return
+        self._was_heating = heating
+        for peer in self._group_peers():
+            peer._schedule_run(force=True)
 
     @callback
     def _on_sensor(self, event: Event[EventStateChangedData]) -> None:
@@ -395,8 +409,12 @@ class FaikoutDevice:
         value = self._first(self.ha_state.get("demand"), self.status.get(STATUS_DEMAND))
         return None if value is None else int(round(value))
 
-    def device_heating(self) -> bool:
-        """Unit is on and heating."""
+    def device_heating(self, request_status: bool = False) -> bool:
+        """Unit is on and heating.
+
+        With request_status, ask the firmware for its detail status when it
+        is needed but missing.
+        """
         ha_mode = self.ha_state.get("mode")
         if ha_mode is not None:
             if ha_mode == "heat":
@@ -407,7 +425,8 @@ class FaikoutDevice:
                 # The detail status only comes on mode changes, so after a
                 # restart it may be missing: go by what the unit is doing
                 # and ask the firmware for its status.
-                self._request_status()
+                if request_status:
+                    self._request_status()
                 return self.ha_state.get("action") in HEATING_ACTIONS
             return False
         return (
@@ -415,17 +434,25 @@ class FaikoutDevice:
             and self.status.get(STATUS_MODE) == MODE_HEAT
         )
 
-    def peer_min_demands(self) -> list[float]:
+    def _group_peers(self) -> list[FaikoutDevice]:
+        """Other devices in the same multi-split group."""
         if not self.group:
             return []
-        peers: list[float] = []
+        peers: list[FaikoutDevice] = []
         for entry in self.hass.config_entries.async_entries(DOMAIN):
             peer = getattr(entry, "runtime_data", None)
-            if not isinstance(peer, FaikoutDevice) or peer is self:
-                continue
-            if peer.group == self.group and peer.demand_enabled:
-                peers.append(peer.cfg.min_demand)
+            if isinstance(peer, FaikoutDevice) and peer is not self and peer.group == self.group:
+                peers.append(peer)
         return peers
+
+    def peer_min_demands(self) -> list[float]:
+        # A unit that is off or not heating does not need the outdoor unit,
+        # so its minimum must not hold the others up.
+        return [
+            peer.cfg.min_demand
+            for peer in self._group_peers()
+            if peer.demand_enabled and peer.device_heating()
+        ]
 
     async def async_run(self) -> None:
         """One demand control cycle."""
@@ -452,7 +479,7 @@ class FaikoutDevice:
 
         autot = self.device_setpoint()
         autor = _num(self.status.get(STATUS_AUTOR))
-        heating = self.device_heating()
+        heating = self.device_heating(request_status=True)
 
         try:
             result = calculate_demand(
