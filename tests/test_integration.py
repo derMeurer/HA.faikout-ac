@@ -564,3 +564,87 @@ async def test_off_unit_follows_group_demand(hass, mqtt_mock) -> None:
     )
     await hass.async_block_till_done()
     assert not any(t == "command/DEF456/demand" for t, _ in _published(mqtt_mock))
+
+
+async def _override(hass: HomeAssistant, name: str = "wohnzimmer", value: int = 45) -> None:
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": f"number.{name}_demand_override_value", "value": value},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": f"switch.{name}_demand_override"}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_override_works_without_demand_control(hass, mqtt_mock) -> None:
+    """The manual value is sent although the automatic control is off."""
+    await _setup(hass)
+    await _ha_state(hass, demand=70)
+    await _override(hass)
+    assert hass.states.get("switch.wohnzimmer_demand_control").state == "off"
+    assert ("command/ABC123/demand", "45") in _published(mqtt_mock)
+
+    # Switched off again: nothing controls the unit any more.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.wohnzimmer_demand_override"}, blocking=True
+    )
+    mqtt_mock.async_publish.reset_mock()
+    await _ha_state(hass, demand=70)
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+
+async def test_override_works_without_temperatures(hass, mqtt_mock) -> None:
+    """A fixed value needs neither outdoor nor room temperature."""
+    await _setup(hass, {"outdoor_sensor": "sensor.missing"})
+    await _ha_state(hass, demand=70)
+    await _override(hass)
+    assert ("command/ABC123/demand", "45") in _published(mqtt_mock)
+
+
+async def test_override_not_sent_while_not_heating(hass, mqtt_mock) -> None:
+    await _setup(hass)
+    await _ha_state(hass, mode="cool")
+    await _override(hass)
+    assert not any(t == "command/ABC123/demand" for t, _ in _published(mqtt_mock))
+
+
+async def test_override_off_returns_to_curve_at_once(hass, mqtt_mock) -> None:
+    """The delay for increases does not hold the manual value."""
+    await _setup(hass)
+    await _ha_state(hass, demand=70)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.wohnzimmer_demand_control"}, blocking=True
+    )
+    await _override(hass)
+    mqtt_mock.async_publish.reset_mock()
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.wohnzimmer_demand_override"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert ("command/ABC123/demand", "75") in _published(mqtt_mock)
+
+
+async def test_off_unit_follows_manual_demand(hass, mqtt_mock) -> None:
+    """Off units follow a heating unit that only has the manual value on."""
+    await _setup(hass, {"group": "A"})
+    peer = MockConfigEntry(
+        domain=DOMAIN,
+        data={**DATA, "device_id": "DEF456", "name": "Schlafzimmer"},
+        unique_id="DEF456",
+        options={"group": "A"},
+    )
+    peer.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(peer.entry_id)
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.schlafzimmer_demand_control"}, blocking=True
+    )
+    async_fire_mqtt_message(
+        hass, "state/DEF456", json.dumps({**HA_STATE, "power": False, "mode": "off", "demand": 70})
+    )
+    await _ha_state(hass, demand=70)
+    await _override(hass)
+    assert ("command/DEF456/demand", "45") in _published(mqtt_mock)

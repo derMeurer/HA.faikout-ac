@@ -368,6 +368,9 @@ class FaikoutDevice:
     ) -> None:
         """Change manual override state and/or value."""
         if active is not None:
+            if self.override_active and not active:
+                # Back to the curve at once, not after the delay for changes.
+                self._limiter.release()
             self.override_active = active
         if value is not None:
             self.override_value = value
@@ -445,6 +448,11 @@ class FaikoutDevice:
                 peers.append(peer)
         return peers
 
+    @property
+    def sends_demand(self) -> bool:
+        """Demand is controlled, automatically or with the manual value."""
+        return self.demand_enabled or self.override_active
+
     def device_off(self) -> bool:
         """Unit is switched off (as far as known)."""
         ha_mode = self.ha_state.get("mode")
@@ -481,13 +489,31 @@ class FaikoutDevice:
         )
         room = self._read_sensor(self.room_sensor) if self.room_sensor else self.device_room()
         self.outdoor, self.room = outdoor, room
-        if outdoor is None or room is None:
-            self._notify()
+        if outdoor is not None and room is not None:
+            await self._calculate(outdoor, room)
+        self._notify()
+
+        # Always asked: also requests a missing detail status for the display.
+        heating = self.device_heating(request_status=True)
+        if not self.sends_demand:
+            return
+        if not heating:
+            if self.device_off():
+                await self._follow_group()
             return
 
+        if self.override_active:
+            # A fixed value: needs neither temperatures nor the curve.
+            await self._send_demand(to_demand_step(self.override_value))
+            return
+        if outdoor is None or room is None or self.result is None:
+            return
+        await self._send_calculated(self.result)
+
+    async def _calculate(self, outdoor: float, room: float) -> None:
+        """Calculate the demand for display and control, switch the guard."""
         autot = self.device_setpoint()
         autor = _num(self.status.get(STATUS_AUTOR))
-        heating = self.device_heating(request_status=True)
 
         try:
             result = calculate_demand(
@@ -495,6 +521,7 @@ class FaikoutDevice:
             )
         except ValueError as err:
             _LOGGER.warning("%s: demand control: %s", self.name, err)
+            self.result = None
             return
         self.result = result
 
@@ -514,19 +541,8 @@ class FaikoutDevice:
                 )
                 await self._publish_setting("heatback", heatback)
 
-        self._notify()
-
-        if not self.demand_enabled:
-            return
-        if not heating:
-            if self.device_off():
-                await self._follow_group()
-            return
-
-        if self.override_active:
-            await self._send_demand(to_demand_step(self.override_value))
-            return
-
+    async def _send_calculated(self, result: DemandResult) -> None:
+        """Send the calculated demand, observing the delays."""
         now = time.monotonic()
         remaining = self._limiter.remaining(self.cfg, result.demand, now)
         if remaining == 0:
@@ -567,7 +583,7 @@ class FaikoutDevice:
         targets = [
             peer._limiter.last_sent
             for peer in self._group_peers()
-            if peer.demand_enabled
+            if peer.sends_demand
             and peer.device_heating()
             and peer._limiter.last_sent is not None
         ]

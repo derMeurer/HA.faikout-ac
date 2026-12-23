@@ -170,6 +170,10 @@ class DemandRateLimiter:
             return 0.0
         return delay - elapsed
 
+    def release(self) -> None:
+        """Let the next change through without delay."""
+        self.last_change = float("-inf")
+
     def mark_sent(self, value: int, now: float) -> None:
         """Record that value was sent at time now."""
         self.last_sent = value

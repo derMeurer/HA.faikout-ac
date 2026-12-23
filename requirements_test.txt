@@ -1,2 +1,4 @@
 pytest-homeassistant-custom-component
 paho-mqtt
+# Version Home Assistant pins; newer ones break the test plugin
+habluetooth==7.1.2
